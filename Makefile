@@ -11,8 +11,8 @@ setup:
 	@echo
 	@python3 -m stoic.ingest verify
 
-# Downloads the public-domain source texts and builds data/corpus.sqlite3.
-# Requires outbound network access to en.wikisource.org.
+# Clones the public-domain source editions and builds data/corpus.sqlite3.
+# Needs github.com on the first run; clones are cached in ~/.cache/stoic-bot.
 corpus:
 	python3 -m stoic.ingest build
 

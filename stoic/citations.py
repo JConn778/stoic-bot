@@ -1,0 +1,251 @@
+"""Mechanical enforcement of the grounding rule.
+
+The model is told to cite, but telling is not enough: this module checks. Every
+answer is parsed for citation markers and quotations, and each is verified
+against the passages that were actually retrieved for that turn. A marker
+naming a passage that was not retrieved, or a quotation whose words do not
+appear in the passage it is attributed to, is a hard violation - the answer is
+sent back for repair, and if it fails again the user is told the texts do not
+support an answer rather than shown an unverifiable one.
+
+This is what makes the citations trustworthy: they are checked against the
+corpus, not taken on the model's word.
+"""
+
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass, field
+
+from stoic.corpus.models import Passage
+from stoic.textutil import normalize_for_match
+
+# The model cites a passage by its exact corpus id: [[meditations:4.7]].
+MARKER_RE = re.compile(r"\[\[([a-z_]+:[0-9]+(?:\.[0-9]+)*(?:/[0-9]+)?)\]\]")
+
+# Quotation spans. Only quotes of real length are checked, so that scare quotes
+# and single borrowed words do not trip the verifier.
+QUOTE_RE = re.compile(r"[\"“]([^\"“”]{12,600})[\"”]")
+MIN_QUOTED_WORDS = 6
+
+# A paragraph longer than this that carries no citation is treated as an
+# ungrounded assertion.
+UNCITED_PARAGRAPH_WORDS = 28
+
+HARD = "hard"
+SOFT = "soft"
+
+
+@dataclass(frozen=True)
+class Violation:
+    kind: str
+    severity: str
+    detail: str
+
+    def __str__(self) -> str:
+        return self.detail
+
+
+@dataclass
+class ValidationResult:
+    violations: list[Violation] = field(default_factory=list)
+    cited_ids: list[str] = field(default_factory=list)
+
+    @property
+    def hard_violations(self) -> list[Violation]:
+        return [v for v in self.violations if v.severity == HARD]
+
+    @property
+    def ok(self) -> bool:
+        return not self.hard_violations
+
+    def repair_instructions(self) -> str:
+        lines = [
+            "Your previous answer failed verification against the corpus. "
+            "Fix every point below and reply with the corrected answer only."
+        ]
+        for violation in self.violations:
+            lines.append(f"- {violation.detail}")
+        lines.append(
+            "Cite only the passage ids supplied in this turn's SOURCES block, "
+            "quote only wording that appears verbatim in those passages, and "
+            "drop any claim you cannot ground in them."
+        )
+        return "\n".join(lines)
+
+
+def extract_markers(text: str) -> list[str]:
+    """Every passage id cited in `text`, in order of first appearance."""
+    seen: list[str] = []
+    for match in MARKER_RE.finditer(text):
+        pid = match.group(1)
+        if pid not in seen:
+            seen.append(pid)
+    return seen
+
+
+def strip_markers(text: str) -> str:
+    return normalize_spaces(MARKER_RE.sub("", text))
+
+
+def normalize_spaces(text: str) -> str:
+    text = re.sub(r"[ \t]{2,}", " ", text)
+    text = re.sub(r" +([.,;:!?])", r"\1", text)
+    return text.strip()
+
+
+def _quoted_spans(text: str) -> list[str]:
+    spans = []
+    for match in QUOTE_RE.finditer(text):
+        quote = match.group(1).strip()
+        if len(quote.split()) >= MIN_QUOTED_WORDS:
+            spans.append(quote)
+    return spans
+
+
+def validate(
+    text: str,
+    allowed: dict[str, Passage],
+    *,
+    corpus_has: set[str] | None = None,
+    require_citations: bool = True,
+) -> ValidationResult:
+    """Check one model answer against the passages retrieved for its turn.
+
+    `allowed` maps passage id -> Passage for everything the model was shown.
+    `corpus_has` optionally lists ids that exist in the corpus but were not
+    retrieved, which produces a more useful repair message.
+    """
+    result = ValidationResult()
+    markers = extract_markers(text)
+    result.cited_ids = [m for m in markers if m in allowed]
+
+    for pid in markers:
+        if pid in allowed:
+            continue
+        if corpus_has is not None and pid in corpus_has:
+            result.violations.append(
+                Violation(
+                    kind="uncontexted_citation",
+                    severity=HARD,
+                    detail=(
+                        f"You cited [[{pid}]], which exists but was not among the "
+                        "passages retrieved for this turn. You may only cite "
+                        "passages from the SOURCES block."
+                    ),
+                )
+            )
+        else:
+            result.violations.append(
+                Violation(
+                    kind="fabricated_citation",
+                    severity=HARD,
+                    detail=(
+                        f"You cited [[{pid}]], which does not exist in the corpus. "
+                        "Remove it."
+                    ),
+                )
+            )
+
+    # Quotations must appear verbatim in some passage the model was given.
+    haystacks = {pid: normalize_for_match(p.text) for pid, p in allowed.items()}
+    for quote in _quoted_spans(text):
+        needle = normalize_for_match(quote)
+        if not any(needle in hay for hay in haystacks.values()):
+            result.violations.append(
+                Violation(
+                    kind="unverified_quotation",
+                    severity=HARD,
+                    detail=(
+                        f'You put quotation marks around "{quote[:90]}…", but that '
+                        "wording does not appear in any supplied passage. Either "
+                        "quote the passage exactly or paraphrase without quotes."
+                    ),
+                )
+            )
+
+    if require_citations:
+        for paragraph in _paragraphs(text):
+            if len(paragraph.split()) < UNCITED_PARAGRAPH_WORDS:
+                continue
+            if MARKER_RE.search(paragraph):
+                continue
+            if _is_exempt(paragraph):
+                continue
+            result.violations.append(
+                Violation(
+                    kind="uncited_paragraph",
+                    severity=SOFT,
+                    detail=(
+                        "This paragraph states a Stoic position with no citation: "
+                        f'"{paragraph[:110]}…". Cite the passage it rests on or '
+                        "cut it."
+                    ),
+                )
+            )
+
+    if require_citations and not result.cited_ids and len(text.split()) > 40:
+        result.violations.append(
+            Violation(
+                kind="no_citations",
+                severity=HARD,
+                detail="The answer cited no passages at all.",
+            )
+        )
+    return result
+
+
+def _paragraphs(text: str) -> list[str]:
+    return [p.strip() for p in re.split(r"\n\s*\n", text) if p.strip()]
+
+
+_EXEMPT_HINTS = (
+    "surviving",
+    "do not address",
+    "does not address",
+    "no passage",
+    "cannot ground",
+    "outside what",
+    "?",
+)
+
+
+def _is_exempt(paragraph: str) -> bool:
+    """Questions back to the user and honest-limitation statements need no citation."""
+    lowered = paragraph.lower()
+    if paragraph.rstrip().endswith("?"):
+        return True
+    return any(hint in lowered for hint in _EXEMPT_HINTS)
+
+
+# ------------------------------------------------------------------ rendering
+
+
+@dataclass
+class RenderedAnswer:
+    text: str  # markers replaced by [1], [2], … in order of appearance
+    citations: list[dict]  # the referenced passages, in the same order
+
+
+def render(text: str, allowed: dict[str, Passage]) -> RenderedAnswer:
+    """Replace passage-id markers with numbered references for display.
+
+    The citation body never appears inline: the answer keeps a compact marker,
+    and the passage, its reference and its source link travel alongside.
+    """
+    order: list[str] = []
+
+    def substitute(match: re.Match) -> str:
+        pid = match.group(1)
+        if pid not in allowed:
+            return ""  # validation rejects these; belt and braces for rendering
+        if pid not in order:
+            order.append(pid)
+        return f"[{order.index(pid) + 1}]"
+
+    rendered = normalize_spaces(MARKER_RE.sub(substitute, text))
+    citations = []
+    for index, pid in enumerate(order, start=1):
+        passage = allowed[pid]
+        citations.append({"n": index, **passage.as_dict()})
+    return RenderedAnswer(text=rendered, citations=citations)

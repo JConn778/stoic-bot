@@ -1,0 +1,188 @@
+"""HTTP surface: a small FastAPI app serving the chat UI and the ask endpoint."""
+
+from __future__ import annotations
+
+import json
+import queue
+import threading
+
+from fastapi import FastAPI, HTTPException
+from fastapi.responses import FileResponse, StreamingResponse
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel, Field
+
+from stoic import catalog
+from stoic.config import REPO_ROOT, load_settings
+from stoic.corpus import CorpusStore, CorpusUnavailable
+from stoic.engine import Answer, StoicEngine, Turn
+
+WEB_DIR = REPO_ROOT / "web"
+
+app = FastAPI(title="Stoic-bot", docs_url=None, redoc_url=None)
+
+_settings = load_settings()
+_store: CorpusStore | None = None
+_engine: StoicEngine | None = None
+_startup_error: str | None = None
+
+
+def _boot() -> None:
+    global _store, _engine, _startup_error
+    try:
+        _store = CorpusStore.open(_settings.corpus_path)
+    except CorpusUnavailable as exc:
+        _startup_error = str(exc)
+        return
+    if not _settings.api_key:
+        _startup_error = (
+            "ANTHROPIC_API_KEY is not set. Copy .env.example to .env and add your key."
+        )
+        return
+    _engine = StoicEngine(_store, _settings)
+
+
+_boot()
+
+
+class AskRequest(BaseModel):
+    question: str = Field(min_length=1, max_length=8000)
+    mode: str = Field(default="counsel", pattern="^(counsel|council)$")
+    history: list[dict] = Field(default_factory=list)
+
+
+def _sse(event: dict) -> str:
+    return f"data: {json.dumps(event)}\n\n"
+
+
+@app.get("/api/corpus")
+def corpus_info() -> dict:
+    if _store is None:
+        return {"ready": False, "error": _startup_error}
+    stats = _store.stats()
+    works = []
+    for work_id, count in sorted(stats.items()):
+        work = catalog.work(work_id)
+        works.append(
+            {
+                "id": work_id,
+                "title": work.title,
+                "author": catalog.author(work.author_id).name,
+                "translator": work.translator,
+                "year": work.translation_year,
+                "license": work.license,
+                "passages": count,
+            }
+        )
+    return {
+        "ready": _engine is not None,
+        "error": _startup_error,
+        "total": _store.count(),
+        "built_at": _store.get_meta("built_at"),
+        "works": works,
+    }
+
+
+@app.get("/api/context/{passage_id:path}")
+def passage_context(passage_id: str) -> dict:
+    """Every chunk of the canonical section a citation belongs to."""
+    if _store is None:
+        raise HTTPException(503, _startup_error or "corpus unavailable")
+    passage = _store.get(passage_id)
+    if passage is None:
+        raise HTTPException(404, "no such passage")
+    parts = _store.locus_passages(passage.work_id, passage.locus)
+    return {
+        "reference": passage.reference,
+        "author": passage.author_name,
+        "source_url": passage.source_url,
+        "translator": passage.translator,
+        "translation_year": passage.translation_year,
+        "text": " ".join(p.text for p in parts) if parts else passage.text,
+    }
+
+
+@app.post("/api/ask")
+def ask(request: AskRequest) -> StreamingResponse:
+    if _engine is None:
+        def error_stream():
+            yield _sse({"type": "error", "message": _startup_error or "not ready"})
+        return StreamingResponse(error_stream(), media_type="text/event-stream")
+
+    engine = _engine
+    history = [
+        Turn(role=t.get("role", "user"), content=str(t.get("content", "")))
+        for t in request.history
+        if t.get("role") in {"user", "assistant"} and t.get("content")
+    ][-8:]
+
+    def stream():
+        try:
+            if request.mode == "counsel":
+                yield _sse({"type": "status", "message": "Searching the texts"})
+                answer = engine.counsel(request.question, history)
+                yield _sse({"type": "voice", **answer.as_dict()})
+            else:
+                yield _sse({"type": "status", "message": "Convening the room"})
+                events: queue.Queue = queue.Queue()
+
+                def on_voice(answer: Answer) -> None:
+                    events.put(("voice", answer))
+
+                result_box: dict = {}
+
+                def run() -> None:
+                    try:
+                        result_box["result"] = engine.council(
+                            request.question, history, on_voice=on_voice
+                        )
+                    except Exception as exc:  # noqa: BLE001 - reported to client
+                        result_box["error"] = str(exc)
+                    finally:
+                        events.put(("done", None))
+
+                worker = threading.Thread(target=run, daemon=True)
+                worker.start()
+                while True:
+                    kind, payload = events.get()
+                    if kind == "done":
+                        break
+                    yield _sse({"type": "voice", **payload.as_dict()})
+                worker.join()
+
+                if "error" in result_box:
+                    yield _sse({"type": "error", "message": result_box["error"]})
+                else:
+                    result = result_box.get("result")
+                    if result and result.synthesis:
+                        yield _sse({"type": "synthesis", **result.synthesis.as_dict()})
+            yield _sse({"type": "done"})
+        except Exception as exc:  # noqa: BLE001 - surfaced in the UI
+            yield _sse({"type": "error", "message": str(exc)})
+
+    return StreamingResponse(
+        stream(),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+    )
+
+
+@app.get("/")
+def index() -> FileResponse:
+    return FileResponse(WEB_DIR / "index.html")
+
+
+if WEB_DIR.is_dir():
+    app.mount("/static", StaticFiles(directory=str(WEB_DIR)), name="static")
+
+
+def main() -> None:
+    import uvicorn
+
+    if _startup_error:
+        print(f"warning: {_startup_error}")
+    print(f"Stoic-bot on http://{_settings.host}:{_settings.port}")
+    uvicorn.run(app, host=_settings.host, port=_settings.port, log_level="warning")
+
+
+if __name__ == "__main__":
+    main()

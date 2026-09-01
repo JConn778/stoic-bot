@@ -167,11 +167,24 @@ read the passages and reason over them, so this is the one choice you have to
 make. **Two of the three routes are free.** `.env.example` walks through all
 three; the short version:
 
-**1. A free hosted tier — nothing to install.** A free account and key at
-[OpenRouter](https://openrouter.ai), and any model whose name ends in `:free`.
-No card, no plan, and no multi-gigabyte download, so it works on a machine that
-could not run a model itself. The trade is that free tiers rate-limit and your
-text goes to that provider.
+**1. A free hosted tier — nothing to install.** A free key from
+[Google AI Studio](https://aistudio.google.com/apikey) and `gemini-2.5-flash`.
+No card, no plan, no download, so it works on a machine that could not run a
+model itself.
+
+Not every free tier fits this app, and the reason is worth knowing before you
+pick one. A turn here is large: the system prompt plus eight retrieved passages
+is about **3,300 tokens**, and a council turn is about **7,900** across its
+three calls. Several well-known free tiers cap tokens-per-minute below that —
+Groq's allows 6,000 TPM, so a council turn cannot complete on it at all: one
+philosopher answers and the rest throttle mid-turn. Google's allows 250,000.
+[OpenRouter](https://openrouter.ai) also works and pools many free models, but
+rate-limits harder per model.
+
+The trade on any hosted free tier is that your text goes to that provider, and
+on Google's it may be used to improve their products. This tool is for
+describing real situations — work, grief, illness, money — so if that matters,
+option 2 is the only one here with no such term.
 
 **2. A model on your own machine — nothing leaves it.** Install
 [Ollama](https://ollama.com), `ollama pull llama3.1:8b`, and run. No account, no
@@ -212,11 +225,25 @@ Council mode makes one call per speaking philosopher plus a synthesis, so a
 single "room" turn is about four calls — free but slower locally, billed per
 token on Anthropic.
 
+**Is the model you picked good enough?** Don't take anyone's word for it —
+measure:
+
+```bash
+make check
+```
+
+This runs four real turns through questions the corpus answers well, and counts
+how many passed citation verification. A model can be perfectly fluent and
+still fail constantly at the one thing asked of it here: citing by exact id and
+quoting verbatim. `check` tells you which you have, and distinguishes that from
+a backend that simply is not reachable — different problems, different fixes.
+
 There is also a terminal client:
 
 ```bash
 stoic ask "my co-founder took credit for my work in front of the board"
 stoic ask --council "I keep postponing a conversation I need to have"
+stoic check
 stoic corpus
 ```
 

@@ -1,4 +1,4 @@
-.PHONY: install setup corpus verify stats sample serve test clean
+.PHONY: install setup corpus verify stats sample serve check test clean
 
 install:
 	python3 -m pip install -e ".[dev]"
@@ -33,6 +33,11 @@ sample:
 
 serve:
 	python3 -m stoic.server
+
+# Does the configured model actually cite within the rules? Runs four real
+# turns and counts. Worth running whenever you change STOIC_MODEL.
+check:
+	@python3 -m stoic.cli check
 
 test:
 	python3 -m pytest -q

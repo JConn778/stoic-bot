@@ -11,7 +11,7 @@ import concurrent.futures
 from dataclasses import dataclass, field
 from typing import Callable, Iterable, Sequence
 
-from stoic import citations, prompts, retrieval
+from stoic import challenges, citations, prompts, retrieval
 from stoic.citations import ValidationResult
 from stoic.config import Settings
 from stoic.corpus import CorpusStore, Passage
@@ -181,6 +181,111 @@ class StoicEngine:
             withheld_reason="verification",
             notes=[v.detail for v in (last_result.violations if last_result else [])],
         )
+
+    # ------------------------------------------------------------ challenges
+
+    def daily_challenge(self, day=None) -> Answer:
+        """The day's challenge: the Stoics putting a question, unprompted.
+
+        Grounded like everything else — the challenge exists because a passage
+        supports it, and it cites that passage. The *form* of the question comes
+        from `stoic.challenges` and is product design, not a Stoic claim.
+        """
+        form, theme, query = challenges.for_date(day)
+        found = retrieval.retrieve(
+            self.store, query, limit=self.settings.passages_per_query
+        )
+        if not found.hits:
+            return Answer(
+                speaker="Today's challenge",
+                speaker_id="challenge",
+                text=prompts.NO_MATERIAL_MESSAGE,
+                grounded=True,
+                notes=[f"No passage matched the theme {theme!r}."],
+            )
+
+        user_content = (
+            prompts.sources_block(
+                retrieval.format_sources_block(found.hits),
+                thin=found.is_thin(self.settings.relevance_floor),
+            )
+            + "\n\n---\n\n"
+            + prompts.challenge_prompt(form.shape, form.instruction, theme)
+        )
+        answer = self._generate_verified(
+            system=prompts.CHALLENGE_SYSTEM,
+            user_content=user_content,
+            history=(),
+            allowed=found.passages,
+            speaker="Today's challenge",
+            speaker_id="challenge",
+        )
+        answer.notes.append(f"form={form.id} theme={theme}")
+        return answer
+
+    def answer_challenge(
+        self,
+        challenge: str,
+        reply: str,
+        *,
+        form_id: str,
+        theme: str | None = None,
+        press_count: int = 0,
+    ) -> tuple[Answer, bool]:
+        """Judge a reply to a challenge. Returns (answer, pressed).
+
+        `pressed` tells the caller whether this was a push for a better answer,
+        so the count can rise and the cap in `stoic.challenges` can be honoured.
+        """
+        form = next((f for f in challenges.FORMS if f.id == form_id), challenges.FORMS[0])
+
+        # An outright non-answer is answered without spending a model call.
+        # This is deliberately narrow: a short reply can be an excellent one.
+        if press_count < challenges.MAX_PRESSES and challenges.is_non_answer(reply):
+            return (
+                Answer(
+                    speaker="Today's challenge",
+                    speaker_id="challenge",
+                    text=prompts.NON_ANSWER_PRESS,
+                    grounded=True,
+                    notes=["Pressed without a model call: the reply was a non-answer."],
+                ),
+                True,
+            )
+
+        # Judge the reply against the ground the challenge was built on. The
+        # raw text of a challenge and its answer shares little vocabulary with
+        # a 17th-century translation, so retrieving on that alone returns
+        # nothing and leaves the model with no passages it is allowed to cite.
+        theme_query = challenges.query_for_theme(theme or "") if theme else None
+        if theme_query is None:
+            _, day_theme, theme_query = challenges.for_date()
+        found = retrieval.retrieve(
+            self.store,
+            f"{theme_query} {reply}",
+            limit=self.settings.passages_per_query,
+        )
+        user_content = (
+            prompts.sources_block(
+                retrieval.format_sources_block(found.hits),
+                thin=found.is_thin(self.settings.relevance_floor),
+            )
+            + "\n\n---\n\n"
+            + prompts.challenge_reply_prompt(
+                challenge, reply, press_count, challenges.MAX_PRESSES, form.good_answer
+            )
+        )
+        answer = self._generate_verified(
+            system=prompts.CHALLENGE_REPLY_SYSTEM,
+            user_content=user_content,
+            history=(),
+            allowed=found.passages,
+            speaker="Today's challenge",
+            speaker_id="challenge",
+        )
+        # The cap is enforced here, not left to the model's discretion.
+        pressed = press_count < challenges.MAX_PRESSES and answer.text.rstrip().endswith("?")
+        return answer, pressed
 
     # ----------------------------------------------------------------- modes
 

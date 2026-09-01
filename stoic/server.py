@@ -11,7 +11,7 @@ from fastapi.responses import FileResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from stoic import catalog
+from stoic import catalog, challenges
 from stoic.config import REPO_ROOT, load_settings
 from stoic.corpus import CorpusStore, CorpusUnavailable
 from stoic.engine import Answer, StoicEngine, Turn
@@ -47,6 +47,14 @@ def _boot() -> None:
 
 
 _boot()
+
+
+class ChallengeReplyRequest(BaseModel):
+    challenge: str = Field(min_length=1, max_length=8000)
+    answer: str = Field(min_length=1, max_length=8000)
+    form_id: str = Field(default="inventory", max_length=40)
+    theme: str | None = Field(default=None, max_length=40)
+    press_count: int = Field(default=0, ge=0, le=10)
 
 
 class AskRequest(BaseModel):
@@ -172,6 +180,70 @@ def ask(request: AskRequest) -> StreamingResponse:
         media_type="text/event-stream",
         headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
     )
+
+
+def _single_answer_stream(produce):
+    """Wrap a one-answer call in the same SSE shape the chat endpoint uses, so
+    the client's status, cancel and elapsed handling apply here too."""
+
+    def stream():
+        try:
+            yield _sse({"type": "status", "message": "Searching the texts"})
+            payload = produce()
+            yield _sse({"type": "voice", **payload})
+        except Exception as exc:  # noqa: BLE001 - surfaced in the UI
+            yield _sse({"type": "error", "message": str(exc)})
+        yield _sse({"type": "done"})
+
+    return StreamingResponse(
+        stream(),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+    )
+
+
+@app.get("/api/challenge")
+def challenge() -> StreamingResponse:
+    """The day's challenge. Stable for the date, different tomorrow."""
+    if _engine is None:
+        def error_stream():
+            yield _sse({"type": "error", "message": _startup_error or "not ready"})
+        return StreamingResponse(error_stream(), media_type="text/event-stream")
+
+    engine = _engine
+    form, theme, _ = challenges.for_date()
+
+    def produce() -> dict:
+        answer = engine.daily_challenge()
+        return {**answer.as_dict(), "form_id": form.id, "theme": theme, "pressed": False}
+
+    return _single_answer_stream(produce)
+
+
+@app.post("/api/challenge/reply")
+def challenge_reply(request: ChallengeReplyRequest) -> StreamingResponse:
+    if _engine is None:
+        def error_stream():
+            yield _sse({"type": "error", "message": _startup_error or "not ready"})
+        return StreamingResponse(error_stream(), media_type="text/event-stream")
+
+    engine = _engine
+
+    def produce() -> dict:
+        answer, pressed = engine.answer_challenge(
+            request.challenge,
+            request.answer,
+            form_id=request.form_id,
+            theme=request.theme,
+            press_count=request.press_count,
+        )
+        return {
+            **answer.as_dict(),
+            "pressed": pressed,
+            "presses_left": max(0, challenges.MAX_PRESSES - request.press_count - int(pressed)),
+        }
+
+    return _single_answer_stream(produce)
 
 
 @app.get("/")

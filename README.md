@@ -47,6 +47,30 @@ All of them speak in current, plain English. The Victorian register belongs to
 the nineteenth-century translations, not to the people, and it gets in the way of
 thinking with them.
 
+### Today's challenge
+
+If you have nothing to bring, the Stoics can put something to you instead.
+**Today's challenge** poses one question drawn from a passage — an inventory of
+where your attention actually went, a rehearsal of something not yet lost, an
+audit of a commitment, a test of a word you lean on. It is the same for the
+whole day and different tomorrow.
+
+It does not accept a bland answer. If you reply with a mood where an action was
+asked for, or a slogan where a reason was asked for, it names what is missing
+and asks one sharper question.
+
+Two limits keep that from becoming a nag:
+
+- **It judges engagement, not virtue.** Whether you behaved well is not its
+  business. Whether you answered the question is. A specific, honest answer is
+  accepted even when it is short or unflattering — *"three hours on my phone and
+  I told myself it was research"* is a complete answer.
+- **It presses at most twice.** The cap is enforced in code, not left to the
+  model. A challenge that cannot be satisfied is worth nothing.
+
+An outright non-answer (*"I don't know"*) is pressed without calling the model
+at all. That check is deliberately narrow: brevity is not evasion.
+
 ### It can end the conversation
 
 Most chat tools are built to keep you talking — a question tacked onto every

@@ -67,6 +67,93 @@ def cmd_ask(args: argparse.Namespace) -> int:
     return 0
 
 
+# Questions that retrieval answers well from this corpus, so a failure here is
+# the model's, not a thin-retrieval artefact. They span both works and all four
+# of the themes the lexicon widens toward.
+PROBES = [
+    "My co-founder took credit for my work in front of the board.",
+    "I keep postponing a conversation I need to have.",
+    "Someone I love is ill and there is nothing I can do about it.",
+    "What does it actually mean to say something is not up to me?",
+]
+
+
+def cmd_check(args: argparse.Namespace) -> int:
+    """Measure whether the configured model is good enough for this job.
+
+    The model's task here is narrow and unusually demanding in one specific
+    way: it must cite passages by exact id and quote them verbatim, and the
+    verifier rejects it when it does not. A model can be perfectly fluent and
+    still fail that constantly. This runs real turns and counts.
+    """
+    import time
+
+    settings = load_settings()
+    try:
+        store = CorpusStore.open(settings.corpus_path)
+    except CorpusUnavailable as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 1
+    try:
+        engine = StoicEngine(store, settings)
+    except Exception as exc:  # noqa: BLE001 - actionable setup message
+        print(f"error: could not set up the model backend: {exc}", file=sys.stderr)
+        return 1
+
+    print(f"Backend: \033[1m{settings.backend_label}\033[0m")
+    print(f"Probing with {len(PROBES)} questions the corpus answers well.\n")
+
+    verified = backend_failed = 0
+    for question in PROBES:
+        label = question if len(question) <= 46 else question[:44] + "…"
+        print(f"  … {label:<46}", end="", flush=True)
+        started = time.monotonic()
+        answer = engine.counsel(question)
+        took = time.monotonic() - started
+
+        if answer.withheld_reason == "backend":
+            backend_failed += 1
+            print(f"\r  \033[31m✗\033[0m {label:<46} could not reach the model")
+            print(f"      \033[2m{answer.text.strip()[:180]}\033[0m")
+            break
+        if answer.grounded:
+            verified += 1
+            print(
+                f"\r  \033[32m✓\033[0m {label:<46} "
+                f"{len(answer.citations)} citations  {took:5.1f}s"
+            )
+        else:
+            print(f"\r  \033[33m✗\033[0m {label:<46} failed verification  {took:5.1f}s")
+
+    if backend_failed:
+        print("\nThe backend could not be reached, so the model was never tested.")
+        print("Fix the connection above, then run `stoic check` again.")
+        return 1
+
+    total = len(PROBES)
+    print(f"\n\033[1m{verified}/{total}\033[0m answers passed citation verification.")
+    if verified == total:
+        print("This model is doing the job. Nothing further needed.")
+    elif verified >= total - 1:
+        print(
+            "Usable. An occasional withheld answer is the system working as "
+            "designed — but if it becomes common, try a stronger model."
+        )
+    elif verified:
+        print(
+            "Weak. It answers, but often cannot cite within the rules, so you "
+            "will see 'withheld' a lot. Try a larger model, or raise "
+            "STOIC_REPAIR_ATTEMPTS."
+        )
+    else:
+        print(
+            "Not usable for this. Every answer failed citation checking — the "
+            "model is not following the citation format at all. Try a larger "
+            "model before changing anything else."
+        )
+    return 0 if verified else 1
+
+
 def cmd_corpus(args: argparse.Namespace) -> int:
     settings = load_settings()
     try:
@@ -98,6 +185,11 @@ def main(argv: list[str] | None = None) -> int:
 
     corpus = sub.add_parser("corpus", help="show what is in the corpus")
     corpus.set_defaults(func=cmd_corpus)
+
+    check = sub.add_parser(
+        "check", help="test whether the configured model can cite within the rules"
+    )
+    check.set_defaults(func=cmd_check)
 
     args = parser.parse_args(argv)
     return args.func(args)

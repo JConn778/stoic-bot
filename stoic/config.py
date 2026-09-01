@@ -90,10 +90,22 @@ def _resolve_provider() -> str:
             f"Unknown STOIC_PROVIDER {raw!r}. Use 'local' (Ollama, LM Studio, or any "
             "OpenAI-compatible endpoint) or 'anthropic'."
         )
-    # No explicit choice: an Anthropic key means they meant Anthropic.
+    # No explicit choice: an Anthropic key means they meant Anthropic — unless
+    # ANTHROPIC_BASE_URL points at this machine. The common recipe for running
+    # other tools against a local model sets ANTHROPIC_BASE_URL=localhost:11434
+    # together with a placeholder ANTHROPIC_AUTH_TOKEN=ollama. Those are not
+    # Anthropic credentials, and reading them as such sends someone to debug an
+    # Anthropic connection they never asked for.
+    if _points_at_this_machine(os.environ.get("ANTHROPIC_BASE_URL", "")):
+        return LOCAL
     if os.environ.get("ANTHROPIC_API_KEY") or os.environ.get("ANTHROPIC_AUTH_TOKEN"):
         return ANTHROPIC
     return LOCAL
+
+
+def _points_at_this_machine(url: str) -> bool:
+    host = url.split("//")[-1].split("/")[0].lower()
+    return host.startswith(("localhost", "127.0.0.1", "0.0.0.0", "[::1]", "host.docker.internal"))
 
 
 def _int_env(name: str, default: int) -> int:
@@ -117,7 +129,14 @@ def load_settings() -> Settings:
             "STOIC_MODEL", DEFAULT_LOCAL_MODEL if local else DEFAULT_ANTHROPIC_MODEL
         ),
         base_url=os.environ.get("STOIC_BASE_URL", DEFAULT_LOCAL_BASE_URL).rstrip("/"),
-        api_key=os.environ.get("STOIC_API_KEY") or os.environ.get("ANTHROPIC_API_KEY"),
+        # ANTHROPIC_API_KEY is only ever a fallback for the Anthropic backend.
+        # Falling back to it on the local backend would send an Anthropic
+        # credential to whatever STOIC_BASE_URL names — your own Ollama, or a
+        # third-party free tier. A key belongs only to the service it is for.
+        api_key=(
+            os.environ.get("STOIC_API_KEY")
+            or (os.environ.get("ANTHROPIC_API_KEY") if not local else None)
+        ),
         # Local models on modest hardware are slow; a council turn should not
         # time out halfway through.
         request_timeout=_int_env("STOIC_TIMEOUT", 300 if local else 120),

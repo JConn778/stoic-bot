@@ -1,4 +1,4 @@
-.PHONY: install setup corpus verify stats sample serve test clean
+.PHONY: install setup corpus verify stats sample serve check doctor doctor-fix ollama test clean
 
 install:
 	python3 -m pip install -e ".[dev]"
@@ -33,6 +33,27 @@ sample:
 
 serve:
 	python3 -m stoic.server
+
+# Does the configured model actually cite within the rules? Runs four real
+# turns and counts. Worth running whenever you change STOIC_MODEL.
+check:
+	@python3 -m stoic.cli check
+
+# Is anything on this machine redirecting Anthropic apps at a local model?
+# That is what breaks signing in to them — not Ollama itself. Reports only;
+# `make doctor-fix` disables what it finds, backing up every file first.
+doctor:
+	@bash scripts/doctor.sh
+
+doctor-fix:
+	@bash scripts/doctor.sh --fix
+
+# Point Stoic-bot at Ollama and prove it works. Writes .env (STOIC_* only),
+# pulls the model if needed, builds the corpus if needed, then runs `check`.
+# Override the model:  make ollama MODEL=qwen2.5:14b
+MODEL ?= llama3.1:8b
+ollama:
+	@bash scripts/use-ollama.sh $(MODEL)
 
 test:
 	python3 -m pytest -q

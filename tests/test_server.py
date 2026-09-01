@@ -6,18 +6,14 @@ from fastapi.testclient import TestClient
 from stoic import server
 from stoic.engine import StoicEngine
 from tests.fixtures import build_fixture_store
-from tests.test_engine import FakeClient, make_settings
+from tests.test_engine import COUNCIL_SCRIPT, FakeClient, make_settings
 
 
 @pytest.fixture
 def client(monkeypatch):
     store = build_fixture_store()
-    scripted = [
-        "You handed them your will [[discourses:1.1/1]].",
-        "Guard the hours [[letters:1]].",
-        "Remove the judgement [[meditations:4.7]].",
-        "They converge on the judgement [[meditations:4.7]].",
-    ]
+    # Routed by speaker, so parallel council generation is deterministic.
+    scripted = {**COUNCIL_SCRIPT, "default": "You handed them your will [[discourses:1.1/1]]."}
     settings = make_settings()
     engine = StoicEngine(store, settings, client=FakeClient(scripted))
     monkeypatch.setattr(server, "_store", store)
@@ -125,7 +121,7 @@ def test_corpus_endpoint_names_a_local_backend_by_host(monkeypatch):
     )
     monkeypatch.setattr(server, "_store", store)
     monkeypatch.setattr(server, "_settings", settings)
-    monkeypatch.setattr(server, "_engine", StoicEngine(store, settings, client=FakeClient([])))
+    monkeypatch.setattr(server, "_engine", StoicEngine(store, settings, client=FakeClient({})))
     monkeypatch.setattr(server, "_startup_error", None)
 
     body = TestClient(server.app).get("/api/corpus").json()

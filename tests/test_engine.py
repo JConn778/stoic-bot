@@ -1,4 +1,5 @@
 from pathlib import Path
+import threading
 from types import SimpleNamespace
 
 from stoic import prompts
@@ -20,15 +21,32 @@ class FakeResponse:
 
 
 class FakeMessages:
-    """Replays scripted completions and records what it was asked."""
+    """Replays scripted completions and records what it was asked.
+
+    Council voices are generated on separate threads, so a plain list popped
+    per call assigns replies to whichever persona happens to arrive first. That
+    is a race, and it made these tests flaky. Pass a dict keyed by a fragment of
+    the system prompt to bind a reply to a specific speaker; list mode remains
+    for single-call tests and pops under a lock.
+    """
 
     def __init__(self, scripted):
-        self.scripted = list(scripted)
+        self.routed = dict(scripted) if isinstance(scripted, dict) else None
+        self.scripted = None if self.routed else list(scripted)
         self.calls = []
+        self._lock = threading.Lock()
 
     def create(self, **kwargs):
-        self.calls.append(kwargs)
-        text = self.scripted.pop(0) if self.scripted else "No answer."
+        system = kwargs["system"][0]["text"]
+        with self._lock:
+            self.calls.append(kwargs)
+            if self.routed is not None:
+                text = next(
+                    (v for k, v in self.routed.items() if k in system),
+                    self.routed.get("default", "No answer."),
+                )
+            else:
+                text = self.scripted.pop(0) if self.scripted else "No answer."
         return FakeResponse(text)
 
 
@@ -36,6 +54,16 @@ class FakeClient:
     def __init__(self, scripted):
         self.messages = FakeMessages(scripted)
         self.beta = SimpleNamespace(messages=self.messages)
+
+
+# Council replies keyed to their speaker, so parallel generation is
+# deterministic regardless of thread scheduling.
+COUNCIL_SCRIPT = {
+    "You are Epictetus,": "You handed them your will [[discourses:1.1/1]].",
+    "You are Seneca,": "Guard the hours [[letters:1]].",
+    "You are Marcus Aurelius,": "Remove the judgement [[meditations:4.7]].",
+    "You are moderating": "They converge on the judgement [[meditations:4.7]].",
+}
 
 
 def make_settings(**overrides) -> Settings:
@@ -131,14 +159,7 @@ def test_history_is_passed_through_to_the_model():
 
 
 def test_council_restricts_each_philosopher_to_their_own_works():
-    engine, client = make_engine(
-        [
-            "You handed them your will [[discourses:1.1/1]].",
-            "Guard the hours [[letters:1]].",
-            "Remove the judgement [[meditations:4.7]].",
-            "They converge on the judgement [[meditations:4.7]].",
-        ]
-    )
+    engine, client = make_engine(COUNCIL_SCRIPT)
     result = engine.council("time is slipping away and I am angry about it")
 
     speakers = {v.speaker for v in result.voices}
@@ -169,14 +190,7 @@ def test_council_restricts_each_philosopher_to_their_own_works():
 
 
 def test_council_produces_a_closing_synthesis():
-    engine, _ = make_engine(
-        [
-            "You handed them your will [[discourses:1.1/1]].",
-            "Guard the hours [[letters:1]].",
-            "Remove the judgement [[meditations:4.7]].",
-            "They converge on the judgement [[meditations:4.7]].",
-        ]
-    )
+    engine, _ = make_engine(COUNCIL_SCRIPT)
     result = engine.council("time is slipping away and I am angry about it")
     assert result.synthesis is not None
     assert result.synthesis.speaker == "The room"
@@ -184,14 +198,7 @@ def test_council_produces_a_closing_synthesis():
 
 
 def test_council_streams_each_voice_as_it_lands():
-    engine, _ = make_engine(
-        [
-            "You handed them your will [[discourses:1.1/1]].",
-            "Guard the hours [[letters:1]].",
-            "Remove the judgement [[meditations:4.7]].",
-            "They converge [[meditations:4.7]].",
-        ]
-    )
+    engine, _ = make_engine(COUNCIL_SCRIPT)
     seen = []
     engine.council("time is slipping away and I am angry", on_voice=seen.append)
     assert len(seen) == 3
@@ -304,14 +311,7 @@ def test_council_voices_run_one_at_a_time_on_a_local_model():
     engine = StoicEngine(
         build_fixture_store(),
         settings,
-        client=FakeClient(
-            [
-                "You handed them your will [[discourses:1.1/1]].",
-                "Guard the hours [[letters:1]].",
-                "Remove the judgement [[meditations:4.7]].",
-                "They converge [[meditations:4.7]].",
-            ]
-        ),
+        client=FakeClient(COUNCIL_SCRIPT),
     )
     result = engine.council("time is slipping away and I am angry")
     # Sequential execution makes the scripted order deterministic.

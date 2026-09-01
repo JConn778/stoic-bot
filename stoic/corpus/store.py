@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import re
 import sqlite3
+import threading
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Iterable, Sequence
@@ -87,9 +88,25 @@ def build_match_query(terms: Sequence[str]) -> str:
 
 
 class CorpusStore:
+    """Passage storage, safe to share across threads.
+
+    Council mode generates voices on separate threads, and each one reads from
+    this store. A sqlite3 connection opened with check_same_thread=False may be
+    *used* from several threads, but concurrent execute() calls on it still race
+    and raise "bad parameter or other API misuse". The lock below is what makes
+    the sharing actually safe. Serialising reads costs nothing here: a BM25
+    query over a few thousand rows is microseconds against a model call.
+    """
+
     def __init__(self, conn: sqlite3.Connection):
         self.conn = conn
         self.conn.row_factory = sqlite3.Row
+        self._lock = threading.RLock()
+
+    def query(self, sql: str, params: Sequence = ()) -> list[sqlite3.Row]:
+        """Run a read query under the connection lock."""
+        with self._lock:
+            return self.conn.execute(sql, tuple(params)).fetchall()
 
     # ---------------------------------------------------------------- opening
 
@@ -132,70 +149,70 @@ class CorpusStore:
         ]
         if not rows:
             return 0
-        self.conn.executemany(
+        with self._lock:
+            self.conn.executemany(
             "INSERT OR REPLACE INTO passages"
             " (id, work_id, author_id, locus, part, ordinal, text, source_url)"
-            " VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-            rows,
-        )
+                " VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                rows,
+            )
         return len(rows)
 
     def replace_work(self, work_id: str, passages: Iterable[Passage]) -> int:
         """Swap in a freshly ingested work, so rebuilds are idempotent."""
-        self.conn.execute("DELETE FROM passages WHERE work_id = ?", (work_id,))
+        with self._lock:
+            self.conn.execute("DELETE FROM passages WHERE work_id = ?", (work_id,))
         return self.add_passages(passages)
 
     def finalize(self) -> None:
         """Rebuild the full-text index and commit. Call once after ingestion."""
-        self.conn.execute("INSERT INTO passages_fts(passages_fts) VALUES('rebuild')")
-        self.conn.commit()
+        with self._lock:
+            self.conn.execute("INSERT INTO passages_fts(passages_fts) VALUES('rebuild')")
+            self.conn.commit()
 
     def set_meta(self, key: str, value: str) -> None:
-        self.conn.execute(
-            "INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)", (key, value)
-        )
-        self.conn.commit()
+        with self._lock:
+            self.conn.execute(
+                "INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)", (key, value)
+            )
+            self.conn.commit()
 
     def get_meta(self, key: str) -> str | None:
-        row = self.conn.execute("SELECT value FROM meta WHERE key = ?", (key,)).fetchone()
-        return row["value"] if row else None
+        rows = self.query("SELECT value FROM meta WHERE key = ?", (key,))
+        return rows[0]["value"] if rows else None
 
     # ---------------------------------------------------------------- reading
 
     def count(self, work_id: str | None = None) -> int:
         if work_id:
             sql = "SELECT COUNT(*) AS n FROM passages WHERE work_id = ?"
-            return self.conn.execute(sql, (work_id,)).fetchone()["n"]
-        return self.conn.execute("SELECT COUNT(*) AS n FROM passages").fetchone()["n"]
+            return self.query(sql, (work_id,))[0]["n"]
+        return self.query("SELECT COUNT(*) AS n FROM passages")[0]["n"]
 
     def stats(self) -> dict[str, int]:
-        rows = self.conn.execute(
+        rows = self.query(
             "SELECT work_id, COUNT(*) AS n FROM passages GROUP BY work_id ORDER BY work_id"
-        ).fetchall()
+        )
         return {r["work_id"]: r["n"] for r in rows}
 
     def get(self, passage_id: str) -> Passage | None:
-        row = self.conn.execute(
-            "SELECT * FROM passages WHERE id = ?", (passage_id,)
-        ).fetchone()
-        return _row_to_passage(row) if row else None
+        rows = self.query("SELECT * FROM passages WHERE id = ?", (passage_id,))
+        return _row_to_passage(rows[0]) if rows else None
 
     def get_many(self, passage_ids: Sequence[str]) -> list[Passage]:
         if not passage_ids:
             return []
         marks = ",".join("?" * len(passage_ids))
-        rows = self.conn.execute(
-            f"SELECT * FROM passages WHERE id IN ({marks})", tuple(passage_ids)
-        ).fetchall()
+        rows = self.query(f"SELECT * FROM passages WHERE id IN ({marks})", passage_ids)
         by_id = {r["id"]: _row_to_passage(r) for r in rows}
         return [by_id[pid] for pid in passage_ids if pid in by_id]
 
     def locus_passages(self, work_id: str, locus: str) -> list[Passage]:
         """Every chunk belonging to one canonical locus, in reading order."""
-        rows = self.conn.execute(
+        rows = self.query(
             "SELECT * FROM passages WHERE work_id = ? AND locus = ? ORDER BY part",
             (work_id, locus),
-        ).fetchall()
+        )
         return [_row_to_passage(r) for r in rows]
 
     def search(
@@ -224,7 +241,7 @@ class CorpusStore:
         params.append(limit)
 
         try:
-            rows = self.conn.execute(" ".join(sql), tuple(params)).fetchall()
+            rows = self.query(" ".join(sql), params)
         except sqlite3.OperationalError:
             # A malformed MATCH expression must never take the app down.
             return []
@@ -233,4 +250,5 @@ class CorpusStore:
         return [SearchHit(passage=_row_to_passage(r), score=-r["score"]) for r in rows]
 
     def close(self) -> None:
-        self.conn.close()
+        with self._lock:
+            self.conn.close()

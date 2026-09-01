@@ -23,16 +23,27 @@ function escapeHtml(text) {
   }[c]));
 }
 
+// Minimal inline emphasis. Work titles read as *Meditations*, and answers
+// occasionally reach for emphasis; without this the asterisks show up raw.
+// Applied after escaping, so it can never introduce markup from the model.
+function inlineEmphasis(html) {
+  return html
+    .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
+    .replace(/(^|[\s(])\*(\S[^*\n]*?)\*(?=[\s.,;:!?)]|$)/g, "$1<em>$2</em>");
+}
+
 function renderBody(text, turnId) {
   return text
     .split(/\n\s*\n/)
     .filter((p) => p.trim())
     .map((paragraph) => {
-      const safe = escapeHtml(paragraph.trim()).replace(
-        /\[(\d+)\]/g,
-        (_, n) =>
-          `<button class="cite" data-turn="${turnId}" data-n="${n}" ` +
-          `title="Show the passage">${n}</button>`
+      const safe = inlineEmphasis(
+        escapeHtml(paragraph.trim()).replace(
+          /\[(\d+)\]/g,
+          (_, n) =>
+            `<button class="cite" data-turn="${turnId}" data-n="${n}" ` +
+            `title="Show the passage">${n}</button>`
+        )
       );
       return `<p>${safe}</p>`;
     })
@@ -44,8 +55,44 @@ function scrollToEnd() {
 }
 
 function clearOpening() {
+  // Only the empty-state invitation goes; the starter rail below the composer
+  // is deliberately permanent.
   const opening = thread.querySelector(".opening");
   if (opening) opening.remove();
+}
+
+/* ------------------------------------------------------------- starters */
+
+// Openings that map onto themes the corpus actually covers well. They stay
+// available for the whole conversation, not just the empty state — picking the
+// next thread to pull is often the hardest part of thinking something through.
+const STARTER_POOL = [
+  "My co-founder took credit for my work in front of the board.",
+  "I keep postponing a conversation I know I need to have.",
+  'What did the Stoics actually mean by "indifferents"?',
+  "I'm anxious about a decision I can't take back.",
+  "Someone I trusted let me down and I can't let it go.",
+  "I'm making good money and it feels pointless.",
+  "How do I stop replaying an argument at 2am?",
+  "I'm grieving and everyone expects me to be over it.",
+  "My work keeps getting judged by people who don't understand it.",
+  "How much should I care what my family thinks of my choices?",
+  "I want something badly and I'm not sure I should.",
+  "Everything feels urgent and I get nothing important done.",
+];
+
+const STARTERS_SHOWN = 4;
+let starterOffset = 0;
+
+function renderStarters() {
+  const rail = document.getElementById("starter-rail");
+  const picks = [];
+  for (let i = 0; i < STARTERS_SHOWN; i++) {
+    picks.push(STARTER_POOL[(starterOffset + i) % STARTER_POOL.length]);
+  }
+  rail.innerHTML = picks
+    .map((text) => `<button class="starter">${escapeHtml(text)}</button>`)
+    .join("");
 }
 
 /* ------------------------------------------------------------- rendering */
@@ -255,9 +302,9 @@ document.querySelectorAll(".mode").forEach((button) => {
 });
 
 document.addEventListener("click", (event) => {
-  const example = event.target.closest(".example");
-  if (example) {
-    input.value = example.textContent.trim();
+  const starter = event.target.closest(".starter");
+  if (starter) {
+    input.value = starter.textContent.trim();
     form.requestSubmit();
     return;
   }
@@ -273,6 +320,13 @@ document.addEventListener("keydown", (e) => {
 
 /* --------------------------------------------------------------- startup */
 
+renderStarters();
+document.getElementById("shuffle").addEventListener("click", () => {
+  starterOffset = (starterOffset + STARTERS_SHOWN) % STARTER_POOL.length;
+  renderStarters();
+});
+
+
 fetch("/api/corpus")
   .then((r) => r.json())
   .then((info) => {
@@ -284,6 +338,9 @@ fetch("/api/corpus")
     const works = info.works
       .map((w) => `${escapeHtml(w.title)} (${w.passages})`)
       .join(" · ");
-    footer.textContent = `Grounded in ${info.total} passages — ${works}. Public-domain translations.`;
+    footer.innerHTML =
+      `Grounded in ${info.total} passages — ${works}. Public-domain translations.` +
+      `<br>Answering with <b>${escapeHtml(info.model || "unknown model")}</b>, ` +
+      `every citation verified against the corpus before you see it.`;
   })
   .catch(() => {});

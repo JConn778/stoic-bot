@@ -29,13 +29,14 @@
   <main id="thread" class="thread" aria-live="polite">
     <div class="opening">
       <p>Bring a situation, a decision, or a concept you want taken apart.</p>
-      <ul class="examples">
-        <li><button class="example">My co-founder took credit for my work in front of the board.</button></li>
-        <li><button class="example">I keep postponing a conversation I know I need to have.</button></li>
-        <li><button class="example">What did the Stoics actually mean by "indifferents"?</button></li>
-      </ul>
     </div>
   </main>
+
+  <div class="starters" id="starters" aria-label="Suggested openings">
+    <button class="starter-shuffle" id="shuffle" title="Show other openings"
+            aria-label="Show other openings">&#8635;</button>
+    <div class="starter-rail" id="starter-rail"></div>
+  </div>
 
   <form id="composer" class="composer">
     <textarea id="input" rows="1" placeholder="What are you working through?"

@@ -34,6 +34,9 @@ text is exactly what this project exists to avoid putting in front of you.
 
 **Counsel** — one voice working the problem with you, drawing on all four works.
 
+Both modes keep a rail of tappable openings above the composer for the whole
+session — picking the next thread to pull is often the hardest part.
+
 **The room** — Epictetus, Seneca and Marcus Aurelius each answer separately, then
 a short note on where they converge and where they pull apart. Each philosopher
 may cite **only their own surviving works**: Marcus never quotes Seneca. A voice
@@ -57,6 +60,22 @@ make serve                   # http://127.0.0.1:8000
 `data/cache/`, so re-runs are cheap and `--offline` works afterwards. **Check the
 build output the first time** — it reports passage counts per work, and refuses to
 continue rather than guess if an upstream page layout has changed.
+
+### Model and credentials
+
+Answers come from **Claude Opus 5** (`claude-opus-5`). The running model is named
+in the footer of the UI and returned by `GET /api/corpus`, so you can always see
+what answered. To change it, set `STOIC_MODEL` in `.env`.
+
+Credentials resolve through the Anthropic SDK's normal chain, so either works:
+
+```bash
+ANTHROPIC_API_KEY=sk-ant-...   # in .env
+ant auth login                  # or an OAuth profile, no env var needed
+```
+
+Council mode makes one call per speaking philosopher plus a synthesis, so a
+single "room" turn costs roughly four calls.
 
 There is also a terminal client:
 

@@ -108,22 +108,61 @@ body {
 .opening { color: var(--ink-soft); max-width: var(--measure); }
 .opening > p { margin-top: 0; }
 
-.examples { list-style: none; margin: 14px 0 0; padding: 0; display: grid; gap: 8px; }
+/* The starter rail sits above the composer and stays for the whole session. */
 
-.example {
-  width: 100%;
-  text-align: left;
-  padding: 11px 14px;
+.starters {
+  position: sticky;
+  bottom: 74px;
+  background: var(--bg);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 0 2px;
+}
+
+.starter-rail {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  padding-bottom: 2px;
+  -webkit-overflow-scrolling: touch;
+}
+
+.starter-rail::-webkit-scrollbar { display: none; }
+
+.starter {
+  flex: 0 0 auto;
+  max-width: 34ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 8px 13px;
   border: 1px solid var(--rule);
-  border-radius: var(--radius);
+  border-radius: 999px;
   background: var(--panel);
   color: var(--ink-soft);
-  font: inherit;
-  font-size: 15px;
+  font-family: ui-sans-serif, system-ui, sans-serif;
+  font-size: 13.5px;
   cursor: pointer;
 }
 
-.example:hover { border-color: var(--accent); color: var(--ink); }
+.starter:hover { border-color: var(--accent); color: var(--ink); }
+
+.starter-shuffle {
+  flex: 0 0 auto;
+  width: 30px;
+  height: 30px;
+  border: 1px solid var(--rule);
+  border-radius: 999px;
+  background: var(--panel);
+  color: var(--ink-faint);
+  font-size: 15px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.starter-shuffle:hover { border-color: var(--accent); color: var(--accent); }
 
 .turn { margin-bottom: 26px; max-width: var(--measure); }
 

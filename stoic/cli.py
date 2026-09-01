@@ -35,16 +35,21 @@ def _print_answer(answer: Answer, *, show_speaker: bool) -> None:
 
 def cmd_ask(args: argparse.Namespace) -> int:
     settings = load_settings()
-    if not settings.api_key:
-        print("error: ANTHROPIC_API_KEY is not set.", file=sys.stderr)
-        return 1
     try:
         store = CorpusStore.open(settings.corpus_path)
     except CorpusUnavailable as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 1
 
-    engine = StoicEngine(store, settings)
+    try:
+        engine = StoicEngine(store, settings)
+    except Exception as exc:  # noqa: BLE001 - actionable setup message
+        print(
+            f"error: no Anthropic credentials found ({exc}).\n"
+            "Add ANTHROPIC_API_KEY to .env, or run `ant auth login`.",
+            file=sys.stderr,
+        )
+        return 1
     question = " ".join(args.question)
 
     if args.council:

@@ -43,6 +43,8 @@ def test_corpus_endpoint_reports_translations_and_counts(client):
     letters = next(w for w in body["works"] if w["id"] == "letters")
     assert letters["translator"] == "Richard Mott Gummere"
     assert letters["license"] == "Public domain"
+    # The UI shows which model is answering, so it has to be reported.
+    assert body["model"] == "claude-opus-5"
 
 
 def test_context_endpoint_rejoins_a_chunked_section(client):

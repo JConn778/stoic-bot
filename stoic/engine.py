@@ -63,6 +63,19 @@ class CouncilResult:
         }
 
 
+def build_client(settings: Settings) -> anthropic.Anthropic:
+    """Construct the API client from whichever credential the user actually has.
+
+    An unset ANTHROPIC_API_KEY does not mean there are no credentials: the SDK
+    also resolves ANTHROPIC_AUTH_TOKEN, an `ant auth login` profile, and
+    workload identity federation. Passing api_key=None explicitly would skip
+    that chain, so the bare constructor is used when no key is configured.
+    """
+    if settings.api_key:
+        return anthropic.Anthropic(api_key=settings.api_key)
+    return anthropic.Anthropic()
+
+
 class StoicEngine:
     def __init__(
         self,
@@ -72,7 +85,7 @@ class StoicEngine:
     ):
         self.store = store
         self.settings = settings
-        self.client = client or anthropic.Anthropic(api_key=settings.api_key)
+        self.client = client or build_client(settings)
 
     # ----------------------------------------------------------- model calls
 

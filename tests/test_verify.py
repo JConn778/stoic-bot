@@ -200,3 +200,45 @@ def test_missing_finds_holes_in_a_run_from_one():
     assert _missing(set()) == []
     # A run that starts late is missing everything before it.
     assert _missing({3, 4}) == [1, 2]
+
+
+def test_sample_pairs_every_passage_with_its_source(corpus, capsys, tmp_path):
+    """The spot-check is the only way the numbering can be validated, so the
+    command must always print a reference and a resolvable link together."""
+    import sqlite3
+
+    from stoic.ingest.__main__ import main
+
+    path = tmp_path / "corpus.sqlite3"
+    disk = sqlite3.connect(str(path))
+    corpus.conn.backup(disk)
+    disk.commit()
+    disk.close()
+
+    assert main(["--corpus", str(path), "sample", "--count", "8", "--seed", "3"]) == 0
+    out = capsys.readouterr().out
+
+    # One block per work, each with a reference, a link and a checkbox.
+    for title in ("Meditations", "The Discourses of Epictetus",
+                  "The Encheiridion, or Manual", "Moral Letters to Lucilius"):
+        assert title in out, f"{title} missing from the spot check"
+    assert out.count("[ ] text appears at this reference in the source") >= 4
+    assert "https://" in out
+    assert "You are checking the NUMBERING" in out
+
+
+def test_sample_is_reproducible_by_seed(corpus, capsys, tmp_path):
+    import sqlite3
+
+    from stoic.ingest.__main__ import main
+
+    path = tmp_path / "corpus.sqlite3"
+    disk = sqlite3.connect(str(path))
+    corpus.conn.backup(disk)
+    disk.commit()
+    disk.close()
+
+    main(["--corpus", str(path), "sample", "--seed", "5"])
+    first = capsys.readouterr().out
+    main(["--corpus", str(path), "sample", "--seed", "5"])
+    assert capsys.readouterr().out == first

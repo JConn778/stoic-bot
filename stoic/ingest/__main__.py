@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import argparse
+import random
 import sys
+import textwrap
 from pathlib import Path
 
 from stoic import catalog
@@ -97,6 +99,70 @@ def cmd_stats(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_sample(args: argparse.Namespace) -> int:
+    """Print passages beside their source URLs, for human spot-checking.
+
+    `verify` proves the corpus is structurally sound: numbered, complete,
+    linkable, searchable. It cannot prove that the passage stored as
+    "Meditations 4.7" is what the translator actually printed at 4.7 — only a
+    person comparing it to the source can establish that. This command makes
+    that comparison quick by pulling a spread of passages and pairing each with
+    the page it came from.
+    """
+    settings = load_settings()
+    corpus_path = Path(args.corpus or settings.corpus_path)
+    try:
+        store = CorpusStore.open(corpus_path)
+    except CorpusUnavailable as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 1
+
+    rng = random.Random(args.seed)
+    per_work = max(1, args.count // max(1, len(catalog.WORKS)))
+
+    print("CORPUS SPOT CHECK")
+    print(f"Corpus: {corpus_path}")
+    print(f"Built:  {store.get_meta('built_at') or 'unknown'}")
+    print(f"Seed:   {args.seed}  (rerun with --seed {args.seed} for the same sample)\n")
+    print("For each passage below, open the source link and confirm the text")
+    print("appears at the reference shown. You are checking the NUMBERING, not")
+    print("the translation.\n")
+
+    shown = 0
+    for work_id in sorted(catalog.WORKS):
+        work = catalog.work(work_id)
+        rows = store.query(
+            "SELECT id, locus, text, source_url FROM passages WHERE work_id = ? ORDER BY id",
+            (work_id,),
+        )
+        if not rows:
+            print(f"  ! {work.title}: no passages in the corpus\n")
+            continue
+
+        print("=" * 78)
+        print(f"{work.title} — tr. {work.translator}, {work.translation_year}")
+        print("=" * 78)
+        for row in rng.sample(list(rows), min(per_work, len(rows))):
+            shown += 1
+            reference = catalog.format_reference(work_id, row["locus"])
+            print(f"\n[{shown}] {reference}   (id: {row['id']})")
+            print(f"    {textwrap.fill(row['text'][:340], 74, subsequent_indent='    ')}")
+            if len(row["text"]) > 340:
+                print("    …")
+            print(f"    source: {row['source_url']}")
+            print("    [ ] text appears at this reference in the source")
+        print()
+
+    print("=" * 78)
+    print(f"{shown} passages sampled across {len(store.stats())} works.")
+    print()
+    print("If every box checks out, the numbering is trustworthy and you can")
+    print("record the sign-off in docs/product-design/16-corpus-sign-off.md.")
+    print("If any passage sits at the wrong reference, STOP — every citation in")
+    print("that work is suspect. Report the work and the wrong reference.")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="python -m stoic.ingest")
     parser.add_argument("--corpus", help="path to the corpus database")
@@ -116,6 +182,13 @@ def main(argv: list[str] | None = None) -> int:
 
     stats = sub.add_parser("stats", help="show passage counts per work")
     stats.set_defaults(func=cmd_stats)
+
+    sample = sub.add_parser(
+        "sample", help="print passages beside their sources, for spot-checking"
+    )
+    sample.add_argument("--count", type=int, default=8, help="roughly how many to show")
+    sample.add_argument("--seed", type=int, default=1, help="sample seed, for a repeatable set")
+    sample.set_defaults(func=cmd_sample)
 
     args = parser.parse_args(argv)
     return args.func(args)

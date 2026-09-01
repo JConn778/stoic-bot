@@ -108,6 +108,22 @@ tests the properties that matter rather than trusting a row count:
 
 It exits non-zero if any check fails, and names the work to rebuild.
 
+### Signing off the corpus
+
+Verification proves the corpus is *structurally* sound. It cannot prove that the
+passage stored as `Meditations 4.7` is what Long printed at 4.7 — a parser that
+shifted every section by one would pass all thirteen checks, and every citation
+in that work would be wrong. Only a person comparing text to source can catch
+that.
+
+```bash
+make sample          # a spread of passages, each beside the page it came from
+```
+
+Open a couple of the links and confirm the text sits at the reference shown.
+Ten minutes, once. Record it in
+[`docs/product-design/16-corpus-sign-off.md`](docs/product-design/16-corpus-sign-off.md).
+
 ### Choosing a model
 
 **The default costs nothing.** Install [Ollama](https://ollama.com), pull a

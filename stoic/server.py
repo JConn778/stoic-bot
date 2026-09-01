@@ -264,9 +264,16 @@ def challenge_reply(request: ChallengeReplyRequest) -> StreamingResponse:
             theme=request.theme,
             press_count=request.press_count,
         )
+        # Three outcomes, not two. `pressed=False` used to mean "the challenge
+        # is finished", but a clarification is also not a press, and closing
+        # the challenge because someone asked what it meant is precisely
+        # backwards. Derived from the same helper the engine branches on, so
+        # the two cannot disagree about what a reply was.
+        clarified = challenges.is_clarifying_question(request.answer)
         return {
             **answer.as_dict(),
             "pressed": pressed,
+            "clarified": clarified,
             "presses_left": max(0, challenges.MAX_PRESSES - request.press_count - int(pressed)),
         }
 

@@ -368,7 +368,12 @@ async function answerChallenge(reply) {
     await readEvents(response, (event) => {
       if (event.type !== "voice") return;
       addAnswer(event, "challenge");
-      if (event.pressed) {
+      if (event.clarified) {
+        // They asked what the challenge meant. It is still unanswered, and
+        // asking costs nothing: the press budget is untouched and the
+        // composer stays on the challenge.
+        setStatus("Still your challenge to answer.");
+      } else if (event.pressed) {
         challenge.presses += 1;
         setStatus("Try again with something more specific.");
       } else {

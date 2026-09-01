@@ -157,6 +157,42 @@ _EVASIONS = (
 _EVASION_RE = re.compile("|".join(_EVASIONS), re.IGNORECASE)
 
 
+# Questions ABOUT the challenge, as distinct from answers to it. A person who
+# does not yet understand what is being asked cannot answer it, and treating
+# their question as a bad answer punishes exactly the care you want from them.
+#
+# Deliberately narrow, in the same way _EVASIONS is. Every pattern here names
+# the challenge or the asking of it ("you mean", "you asking", "the question"),
+# because plenty of genuine answers are themselves questions — "What would I
+# even do differently?" is engagement, not confusion, and must not land here.
+_CLARIFYING = (
+    r"\b(what|who|which|how)\s+do\s+you\s+mean\b",
+    r"\bdo\s+you\s+mean\b",
+    r"\bare\s+you\s+asking\b",
+    r"\bwhen\s+you\s+(say|said|ask|asked)\b",
+    r"\bcan\s+you\s+(clarify|rephrase|explain)\b",
+    r"\bcould\s+you\s+(clarify|rephrase|explain)\b",
+    r"\bnot\s+sure\s+what\s+(you|this|the\s+question)\b",
+    r"\bwhat\s+(is|are)\s+(this|the)\s+(question|challenge)\b",
+    r"\bis\s+(this|that)\s+(a\s+)?hypothetical\b",
+    r"\bfor\s+context\b",
+)
+_CLARIFYING_RE = re.compile("|".join(_CLARIFYING), re.IGNORECASE)
+
+
+def is_clarifying_question(text: str) -> bool:
+    """True when someone is asking what the challenge means, not answering it.
+
+    Requires an actual question mark as well as a phrase that refers to the
+    asking. Both, so that a statement containing "when you said" — which is
+    often the start of a real answer — is not mistaken for confusion.
+    """
+    stripped = text.strip()
+    if "?" not in stripped:
+        return False
+    return bool(_CLARIFYING_RE.search(stripped))
+
+
 def is_non_answer(text: str) -> bool:
     """True only for an explicit refusal to engage, not merely a short reply."""
     stripped = text.strip().rstrip(".!")

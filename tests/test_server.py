@@ -196,4 +196,44 @@ def test_the_reply_endpoint_reports_whether_it_pressed(monkeypatch):
     )
     voice = next(e for e in sse_events(response) if e["type"] == "voice")
     assert voice["pressed"] is True
+    assert voice["clarified"] is False
     assert voice["presses_left"] == 1
+
+
+def test_a_question_about_the_challenge_is_flagged_as_such(monkeypatch):
+    """The browser needs all three outcomes, not two.
+
+    `pressed=False` alone used to mean "the challenge is over", so a question
+    about what the challenge meant would have closed it — ending the exercise
+    because someone wanted to understand it first.
+    """
+    store = build_fixture_store()
+    settings = make_settings()
+    engine = StoicEngine(
+        store,
+        settings,
+        client=FakeClient(
+            {"default": "I meant your actual day, not a hypothetical. "
+                        "Which part of it did you choose?"}
+        ),
+    )
+    monkeypatch.setattr(server, "_store", store)
+    monkeypatch.setattr(server, "_settings", settings)
+    monkeypatch.setattr(server, "_engine", engine)
+    monkeypatch.setattr(server, "_startup_error", None)
+
+    response = TestClient(server.app).post(
+        "/api/challenge/reply",
+        json={
+            "challenge": "Account for your attention.",
+            "answer": "When you say that, do you mean today or in general?",
+            "form_id": "inventory",
+            "theme": "attention",
+            "press_count": 0,
+        },
+    )
+    voice = next(e for e in sse_events(response) if e["type"] == "voice")
+    assert voice["clarified"] is True
+    assert voice["pressed"] is False
+    # Asking costs nothing: both attempts survive.
+    assert voice["presses_left"] == 2

@@ -108,12 +108,12 @@ class CorpusStore:
         path = Path(path)
         if not path.is_file():
             raise CorpusUnavailable(
-                f"No corpus at {path}. Build it first with:  make corpus"
+                f"No corpus at {path}. Build it first with:  make setup"
             )
         store = cls(sqlite3.connect(str(path), check_same_thread=False))
         if store.count() == 0:
             raise CorpusUnavailable(
-                f"Corpus at {path} is empty. Rebuild it with:  make corpus"
+                f"Corpus at {path} is empty. Rebuild it with:  make setup"
             )
         return store
 

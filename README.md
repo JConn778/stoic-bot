@@ -51,15 +51,41 @@ thinking with them.
 ```bash
 make install                 # dependencies
 cp .env.example .env         # then add your ANTHROPIC_API_KEY
-make corpus                  # downloads and parses the source texts (~5 min)
-make verify                  # confirms every passage is numbered and linkable
+make setup                   # build the corpus and verify it (~2-5 min)
 make serve                   # http://127.0.0.1:8000
 ```
 
-`make corpus` needs outbound access to `en.wikisource.org`. It caches pages under
-`data/cache/`, so re-runs are cheap and `--offline` works afterwards. **Check the
-build output the first time** — it reports passage counts per work, and refuses to
-continue rather than guess if an upstream page layout has changed.
+`make setup` builds the corpus and then **always** verifies it, including when the
+build reported problems — which is exactly when you want the report. (Don't use
+`make corpus && make verify`: the `&&` skips verification precisely in the failing
+case. The separate targets still exist for rebuilding one work at a time.)
+
+The build needs outbound access to `en.wikisource.org` and makes about 145
+read-only requests, spaced politely. It touches no other host, **makes no calls to
+Anthropic and costs nothing** — your API key is only used when you ask a question.
+Pages are cached under `data/cache/`, so re-runs are quick and `--offline` works
+afterwards. Everything is written inside `data/`, which is git-ignored.
+
+### What verification checks
+
+A build can succeed loudly and still leave something subtly wrong, so `verify`
+tests the properties that matter rather than trusting a row count:
+
+- **Search index** — that sampled passages are actually *reachable by search*, via
+  a round trip through the index. This is the one that matters most: a passage
+  present but unindexed is invisible, so the bot silently never cites it. Counting
+  rows cannot detect this (`passages_fts` is an external-content table, so
+  `COUNT(*)` reads the content table and always agrees with itself), and FTS5's
+  own `integrity-check` does not catch it either.
+- **Numbering gaps** — that each work's references run contiguously from 1, so a
+  letter or a run of sections that failed to parse is reported (`missing entries
+  63`, `book 4 missing 7-9`) rather than quietly absent.
+- **Reference format** — that every locus has the shape its edition uses, so no
+  citation is produced that would not resolve against the printed text.
+- **Coverage, source links, passage text** — per-work counts, a resolvable URL on
+  every passage, and nothing empty or truncated.
+
+It exits non-zero if any check fails, and names the work to rebuild.
 
 ### Model and credentials
 
@@ -148,6 +174,9 @@ tests/            offline fixture corpus; no network or API key needed
 ```bash
 make test
 ```
+
+Re-verify a corpus at any time with `make verify`, or inspect it with
+`make stats`.
 
 The test suite runs entirely offline against a synthetic fixture corpus — the
 fixture text is invented, so no test can be mistaken for a claim about what a

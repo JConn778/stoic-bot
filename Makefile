@@ -1,7 +1,15 @@
-.PHONY: install corpus verify stats serve test clean
+.PHONY: install setup corpus verify stats serve test clean
 
 install:
 	python3 -m pip install -e ".[dev]"
+
+# The one to run. Builds the corpus, then ALWAYS verifies it - including when
+# the build reported problems, which is exactly when the report matters most.
+# (`make corpus && make verify` would skip the report in that case.)
+setup:
+	-@python3 -m stoic.ingest build
+	@echo
+	@python3 -m stoic.ingest verify
 
 # Downloads the public-domain source texts and builds data/corpus.sqlite3.
 # Requires outbound network access to en.wikisource.org.

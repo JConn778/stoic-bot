@@ -47,6 +47,10 @@ class Work:
     # truth, these numbers only catch a silently broken parse.
     expected_divisions: int | None = None
     expected_min_passages: int = 0
+    # Shape a canonical locus must take, checked by `stoic.ingest verify`.
+    # A locus that does not match means the parser produced a reference that
+    # would not resolve against the printed edition.
+    locus_pattern: str = r"^\d+$"
     notes: str = ""
 
 
@@ -96,6 +100,7 @@ WORKS: dict[str, Work] = {
         subpage_pattern=r"^Book\s+([IVXL]+|\d+)$",
         expected_divisions=12,
         expected_min_passages=400,
+        locus_pattern=r"^\d+\.\d+$",
         notes="Cited as book.section, e.g. Meditations 4.7.",
     ),
     "discourses": Work(
@@ -110,6 +115,7 @@ WORKS: dict[str, Work] = {
         subpage_pattern=r"^Book\s+([IVXL]+|\d+)$",
         expected_divisions=4,
         expected_min_passages=90,
+        locus_pattern=r"^\d+\.\d+$",
         notes="Cited as book.chapter, e.g. Discourses 1.1.",
     ),
     "enchiridion": Work(

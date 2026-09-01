@@ -3,7 +3,7 @@
 The text here is deliberately synthetic — invented sentences that merely carry
 the right vocabulary — so that no test can be mistaken for a claim about what a
 Stoic actually wrote. Tests exercise mechanism; the real text arrives only
-through `make corpus`.
+through `make setup`.
 """
 
 from __future__ import annotations

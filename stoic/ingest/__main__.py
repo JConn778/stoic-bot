@@ -10,6 +10,7 @@ from stoic import catalog
 from stoic.config import REPO_ROOT, load_settings
 from stoic.corpus import CorpusStore, CorpusUnavailable
 from stoic.ingest.build import build_corpus
+from stoic.ingest.verify import run_checks
 
 CACHE_DIR = REPO_ROOT / "data" / "cache"
 
@@ -53,37 +54,24 @@ def cmd_verify(args: argparse.Namespace) -> int:
     print(f"Corpus: {corpus_path}")
     print(f"Built:  {store.get_meta('built_at') or 'unknown'}\n")
 
-    problems = 0
-    for work_id, work in catalog.WORKS.items():
-        count = store.count(work_id)
-        loci = {
-            row["locus"]
-            for row in store.conn.execute(
-                "SELECT DISTINCT locus FROM passages WHERE work_id = ?", (work_id,)
-            )
-        }
-        flag = " "
-        if count < work.expected_min_passages:
-            flag = "!"
-            problems += 1
-        print(
-            f" {flag} {work.title:<38} {count:>5} passages  "
-            f"{len(loci):>4} distinct references"
-        )
+    checks = run_checks(store)
+    width = max(len(c.name) for c in checks)
+    for check in checks:
+        mark = "\u2713" if check.ok else "\u2717"
+        print(f"  {mark} {check.name:<{width}}  {check.detail}")
 
-    # Every passage must carry a resolvable source link.
-    orphans = store.conn.execute(
-        "SELECT COUNT(*) AS n FROM passages WHERE source_url NOT LIKE 'http%'"
-    ).fetchone()["n"]
-    if orphans:
-        problems += 1
-        print(f"\n ! {orphans} passages have no usable source URL")
-
+    failed = [c for c in checks if not c.ok]
     print()
-    if problems:
-        print(f"{problems} problem(s) found. Re-run `make corpus`.")
+    if failed:
+        print(
+            f"{len(failed)} of {len(checks)} checks failed. The corpus is usable, but "
+            "answers cannot cite what is missing."
+        )
+        print("Rerun `make setup` (cached pages make it quick), or rebuild one work")
+        print("with `python -m stoic.ingest build --only <work_id>`.")
         return 1
-    print("Corpus verified: every passage is numbered and linkable.")
+    print(f"All {len(checks)} checks passed. {store.count()} passages, every one "
+          "numbered, linkable and searchable.")
     return 0
 
 

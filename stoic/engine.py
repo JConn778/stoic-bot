@@ -11,18 +11,13 @@ import concurrent.futures
 from dataclasses import dataclass, field
 from typing import Callable, Iterable, Sequence
 
-import anthropic
-
 from stoic import citations, prompts, retrieval
 from stoic.citations import ValidationResult
 from stoic.config import Settings
 from stoic.corpus import CorpusStore, Passage
 from stoic.personas import all_personas
+from stoic.providers import Provider, ProviderError, build_provider
 from stoic.retrieval import Retrieval
-
-MAX_TOKENS = 8000
-REPAIR_ATTEMPTS = 1
-FALLBACK_BETA = "server-side-fallback-2026-07-01"
 
 
 @dataclass
@@ -63,73 +58,30 @@ class CouncilResult:
         }
 
 
-def build_client(settings: Settings) -> anthropic.Anthropic:
-    """Construct the API client from whichever credential the user actually has.
-
-    An unset ANTHROPIC_API_KEY does not mean there are no credentials: the SDK
-    also resolves ANTHROPIC_AUTH_TOKEN, an `ant auth login` profile, and
-    workload identity federation. Passing api_key=None explicitly would skip
-    that chain, so the bare constructor is used when no key is configured.
-    """
-    if settings.api_key:
-        return anthropic.Anthropic(api_key=settings.api_key)
-    return anthropic.Anthropic()
-
-
 class StoicEngine:
     def __init__(
         self,
         store: CorpusStore,
         settings: Settings,
-        client: anthropic.Anthropic | None = None,
+        provider: Provider | None = None,
+        client=None,
     ):
         self.store = store
         self.settings = settings
-        self.client = client or build_client(settings)
+        if provider is not None:
+            self.provider = provider
+        elif client is not None:
+            # A raw Anthropic client, as tests and older callers supply.
+            from stoic.providers.anthropic_backend import AnthropicProvider
+
+            self.provider = AnthropicProvider(settings, client=client)
+        else:
+            self.provider = build_provider(settings)
 
     # ----------------------------------------------------------- model calls
 
-    def _complete(
-        self,
-        system: str,
-        messages: list[dict],
-        *,
-        effort: str = "high",
-    ) -> str:
-        """One verified-later completion. Returns the assistant's text."""
-        system_blocks = [
-            {
-                "type": "text",
-                "text": system,
-                # The system prompt is identical across turns of a mode, so it
-                # is the natural cache breakpoint.
-                "cache_control": {"type": "ephemeral"},
-            }
-        ]
-        kwargs = dict(
-            model=self.settings.model,
-            max_tokens=MAX_TOKENS,
-            system=system_blocks,
-            messages=messages,
-            thinking={"type": "adaptive"},
-            output_config={"effort": effort},
-        )
-        try:
-            response = self.client.beta.messages.create(
-                **kwargs, betas=[FALLBACK_BETA], fallbacks="default"
-            )
-        except (anthropic.BadRequestError, anthropic.NotFoundError):
-            # Account without the server-side fallback beta: same request, no
-            # fallback routing.
-            response = self.client.messages.create(**kwargs)
-
-        if getattr(response, "stop_reason", None) == "refusal":
-            raise RuntimeError(
-                "The model declined this request. Rephrasing usually resolves it."
-            )
-        return "".join(
-            block.text for block in response.content if getattr(block, "type", "") == "text"
-        ).strip()
+    def _complete(self, system: str, messages: list[dict], *, effort: str = "high") -> str:
+        return self.provider.complete(system, messages, effort=effort)
 
     # ------------------------------------------------------------ generation
 
@@ -160,8 +112,21 @@ class StoicEngine:
         messages.append({"role": "user", "content": user_content})
 
         last_result: ValidationResult | None = None
-        for attempt in range(REPAIR_ATTEMPTS + 1):
-            raw = self._complete(system, messages, effort=effort)
+        raw = ""
+        attempts = max(0, self.settings.repair_attempts)
+        for attempt in range(attempts + 1):
+            try:
+                raw = self._complete(system, messages, effort=effort)
+            except ProviderError as exc:
+                return Answer(
+                    speaker=speaker,
+                    speaker_id=speaker_id,
+                    text=str(exc),
+                    grounded=False,
+                    notes=["The model backend could not be reached."],
+                )
+            # Normalise once, so validation and rendering see identical text.
+            raw = citations.normalize_markers(raw, allowed)
             result = citations.validate(
                 raw,
                 allowed,
@@ -178,7 +143,7 @@ class StoicEngine:
                     grounded=True,
                     notes=[v.detail for v in result.violations],
                 )
-            if attempt < REPAIR_ATTEMPTS:
+            if attempt < attempts:
                 messages.append({"role": "assistant", "content": raw})
                 messages.append({"role": "user", "content": result.repair_instructions()})
 
@@ -280,7 +245,8 @@ class StoicEngine:
         # then re-ordered into the room's stable speaking order.
         order = list(per_persona)
         voices: list[Answer] = []
-        with concurrent.futures.ThreadPoolExecutor(max_workers=len(order)) as pool:
+        workers = max(1, min(len(order), self.settings.max_parallel_voices))
+        with concurrent.futures.ThreadPoolExecutor(max_workers=workers) as pool:
             futures = {pool.submit(speak, pid): pid for pid in order}
             done: dict[str, Answer] = {}
             for future in concurrent.futures.as_completed(futures):

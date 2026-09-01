@@ -44,11 +44,15 @@ def cmd_ask(args: argparse.Namespace) -> int:
     try:
         engine = StoicEngine(store, settings)
     except Exception as exc:  # noqa: BLE001 - actionable setup message
-        print(
-            f"error: no Anthropic credentials found ({exc}).\n"
-            "Add ANTHROPIC_API_KEY to .env, or run `ant auth login`.",
-            file=sys.stderr,
-        )
+        if settings.provider == "anthropic":
+            print(
+                f"error: no Anthropic credentials found ({exc}).\n"
+                "Add ANTHROPIC_API_KEY to .env, run `ant auth login`, or set "
+                "STOIC_PROVIDER=local to run a free model on this machine.",
+                file=sys.stderr,
+            )
+        else:
+            print(f"error: could not set up the model backend: {exc}", file=sys.stderr)
         return 1
     question = " ".join(args.question)
 

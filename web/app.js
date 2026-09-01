@@ -340,7 +340,7 @@ fetch("/api/corpus")
       .join(" · ");
     footer.innerHTML =
       `Grounded in ${info.total} passages — ${works}. Public-domain translations.` +
-      `<br>Answering with <b>${escapeHtml(info.model || "unknown model")}</b>, ` +
+      `<br>Answering with <b>${escapeHtml(info.backend || info.model || "unknown model")}</b>, ` +
       `every citation verified against the corpus before you see it.`;
   })
   .catch(() => {});

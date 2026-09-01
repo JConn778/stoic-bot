@@ -135,3 +135,64 @@ def test_repair_instructions_name_every_problem():
     instructions = result.repair_instructions()
     assert "letters:999" in instructions
     assert "SOURCES" in instructions
+
+
+# --------------------------------------------------------------- normalisation
+# Smaller models get the reference right and the syntax wrong. Parsing loosely
+# is safe only because validation stays strict; these tests pin that boundary.
+
+
+def test_single_bracket_markers_are_normalised():
+    store = build_fixture_store()
+    allowed = allowed_from(store, ["enchiridion:5"])
+    text = "The judgement is yours [enchiridion:5]."
+    assert citations.normalize_markers(text, allowed) == (
+        "The judgement is yours [[enchiridion:5]]."
+    )
+    assert citations.validate(text, allowed).ok
+
+
+def test_a_printed_label_is_mapped_back_to_its_id():
+    store = build_fixture_store()
+    allowed = allowed_from(store, ["meditations:4.7"])
+    text = "Marcus makes the same move [[Meditations 4.7]]."
+    assert "[[meditations:4.7]]" in citations.normalize_markers(text, allowed)
+
+
+def test_spacing_and_capitalisation_are_tolerated():
+    store = build_fixture_store()
+    allowed = allowed_from(store, ["enchiridion:5"])
+    text = "A claim [[ Enchiridion : 5 ]]."
+    assert "[[enchiridion:5]]" in citations.normalize_markers(text, allowed)
+
+
+def test_normalisation_never_admits_a_passage_that_was_not_supplied():
+    """The whole safety argument: loose parsing cannot become permission."""
+    store = build_fixture_store()
+    allowed = allowed_from(store, ["enchiridion:5"])
+
+    # Real passage, real syntax, but not retrieved this turn.
+    text = "Seneca covers it [letters:78]."
+    assert citations.normalize_markers(text, allowed) == text, "must not be rewritten"
+    result = citations.validate(text, allowed, corpus_has={"letters:78"})
+    assert not result.ok
+
+    # Wholly invented reference.
+    invented = "Seneca covers it [letters:412]."
+    assert citations.normalize_markers(invented, allowed) == invented
+    assert not citations.validate(invented, allowed, corpus_has=set()).ok
+
+
+def test_a_label_for_an_unsupplied_passage_is_left_alone():
+    store = build_fixture_store()
+    allowed = allowed_from(store, ["enchiridion:5"])
+    text = "As Marcus says [[Meditations 4.7]]."
+    assert citations.normalize_markers(text, allowed) == text
+
+
+def test_rendered_output_is_not_re_normalised_into_citations():
+    """[1] is the rendered form and must never be read back as a reference."""
+    store = build_fixture_store()
+    allowed = allowed_from(store, ["enchiridion:5"])
+    text = "A claim [1] and another [2]."
+    assert citations.normalize_markers(text, allowed) == text

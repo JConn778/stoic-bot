@@ -21,6 +21,7 @@ So the guarantee here is mechanical rather than promised:
 | Layer | What it does |
 |---|---|
 | **Retrieval** (`stoic/retrieval.py`) | Picks the passages a turn may use. The model is shown these and nothing else. |
+| **Backend** (`stoic/providers/`) | Whichever model answers — a free local one by default, Claude if configured. The guarantee does not depend on which. |
 | **Generation** (`stoic/engine.py`) | Answers using only that material, citing by exact passage id. |
 | **Verification** (`stoic/citations.py`) | Rejects any id that was not supplied, and any quotation whose words are not in the passage it is attributed to. |
 | **Repair** | One correction round naming each specific failure; still failing means the answer is withheld. |
@@ -50,7 +51,7 @@ thinking with them.
 
 ```bash
 make install                 # dependencies
-cp .env.example .env         # then add your ANTHROPIC_API_KEY
+cp .env.example .env         # defaults to a free local model; no key needed
 make setup                   # build the corpus and verify it (~2-5 min)
 make serve                   # http://127.0.0.1:8000
 ```
@@ -87,21 +88,48 @@ tests the properties that matter rather than trusting a row count:
 
 It exits non-zero if any check fails, and names the work to rebuild.
 
-### Model and credentials
+### Choosing a model
 
-Answers come from **Claude Opus 5** (`claude-opus-5`). The running model is named
-in the footer of the UI and returned by `GET /api/corpus`, so you can always see
-what answered. To change it, set `STOIC_MODEL` in `.env`.
-
-Credentials resolve through the Anthropic SDK's normal chain, so either works:
+**The default costs nothing.** Install [Ollama](https://ollama.com), pull a
+model, and run — no account, no API key, no plan:
 
 ```bash
-ANTHROPIC_API_KEY=sk-ant-...   # in .env
-ant auth login                  # or an OAuth profile, no env var needed
+ollama pull llama3.1:8b      # then just: make serve
 ```
 
+Nothing from a model vendor is installed for this path — the local backend is
+plain HTTP against your own machine. The Anthropic SDK is an optional extra
+(`pip install -e ".[anthropic]"`), pulled in by `make install` only so the test
+suite can exercise both backends.
+
+Anything speaking the OpenAI chat-completions dialect works by changing two
+settings: Ollama, LM Studio, llama.cpp's server, or a hosted free tier such as
+OpenRouter. To use Claude instead, set `STOIC_PROVIDER=anthropic` and supply
+`ANTHROPIC_API_KEY` (or an `ant auth login` profile). With no configuration at
+all, a present Anthropic key selects Claude and its absence selects the local
+model; whatever is chosen is named in the UI footer and returned by
+`GET /api/corpus`, so it is never a mystery.
+
+Pick the largest local model your machine will hold — roughly `llama3.1:8b` at
+8 GB, `qwen2.5:14b` at 16 GB, `qwen2.5:32b` above that. Check
+[ollama.com/library](https://ollama.com/library) for current names.
+
+**Why a small model is enough here.** The usual reason not to trust one is that
+it misremembers sources — which is exactly the job it is not doing. Retrieval
+picks the passages and citation checking happens locally, so the model only has
+to reason over text it was handed, and anything it invents is caught before you
+see it. Local defaults account for the difference: fewer passages per turn to
+fit smaller context windows, an extra repair round, council voices generated one
+at a time, and lenient parsing of citation syntax (small models get the
+reference right and the brackets wrong) with validation left strict.
+
+The trade is quality of reasoning and speed, not trustworthiness. An 8B model
+gives shorter, blunter, occasionally clumsier counsel; it does not give you a
+citation that isn't real.
+
 Council mode makes one call per speaking philosopher plus a synthesis, so a
-single "room" turn costs roughly four calls.
+single "room" turn is about four calls — free but slower locally, billed per
+token on Anthropic.
 
 There is also a terminal client:
 
@@ -158,6 +186,7 @@ stoic/
   catalog.py      works, authors, canonical citation formats, source locations
   corpus/         SQLite + FTS5 storage and the Passage model
   ingest/         Wikisource client, HTML→blocks, per-work parsers, build CLI
+  providers/      model backends: local (OpenAI-compatible) and Anthropic
   lexicon.py      everyday wording → the vocabulary of the translations
   retrieval.py    BM25 search, diversification, thin-retrieval detection
   citations.py    marker parsing, verification, rendering  ← the guarantee
@@ -178,7 +207,8 @@ make test
 Re-verify a corpus at any time with `make verify`, or inspect it with
 `make stats`.
 
-The test suite runs entirely offline against a synthetic fixture corpus — the
+The test suite runs entirely offline against a synthetic fixture corpus, with no
+API key and no model server — the
 fixture text is invented, so no test can be mistaken for a claim about what a
 Stoic actually wrote. It covers citation verification (including fabricated ids
 and fabricated quotations), the parsers' refusal to invent section numbering,

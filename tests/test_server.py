@@ -18,9 +18,13 @@ def client(monkeypatch):
         "Remove the judgement [[meditations:4.7]].",
         "They converge on the judgement [[meditations:4.7]].",
     ]
-    engine = StoicEngine(store, make_settings(), client=FakeClient(scripted))
+    settings = make_settings()
+    engine = StoicEngine(store, settings, client=FakeClient(scripted))
     monkeypatch.setattr(server, "_store", store)
     monkeypatch.setattr(server, "_engine", engine)
+    # Pin the settings the endpoint reports, so the test does not depend on
+    # whatever provider the ambient environment happens to resolve to.
+    monkeypatch.setattr(server, "_settings", settings)
     monkeypatch.setattr(server, "_startup_error", None)
     return TestClient(server.app)
 
@@ -43,8 +47,10 @@ def test_corpus_endpoint_reports_translations_and_counts(client):
     letters = next(w for w in body["works"] if w["id"] == "letters")
     assert letters["translator"] == "Richard Mott Gummere"
     assert letters["license"] == "Public domain"
-    # The UI shows which model is answering, so it has to be reported.
+    # The UI shows what is answering, so it has to be reported.
     assert body["model"] == "claude-opus-5"
+    assert body["provider"] == "anthropic"
+    assert body["backend"] == "claude-opus-5"
 
 
 def test_context_endpoint_rejoins_a_chunked_section(client):
@@ -109,3 +115,19 @@ def test_index_and_static_assets_are_served(client):
     assert client.get("/").status_code == 200
     assert client.get("/static/app.js").status_code == 200
     assert client.get("/static/style.css").status_code == 200
+
+
+def test_corpus_endpoint_names_a_local_backend_by_host(monkeypatch):
+    """Someone running a free local model should see which one is answering."""
+    store = build_fixture_store()
+    settings = make_settings(
+        provider="local", model="llama3.1:8b", base_url="http://localhost:11434/v1"
+    )
+    monkeypatch.setattr(server, "_store", store)
+    monkeypatch.setattr(server, "_settings", settings)
+    monkeypatch.setattr(server, "_engine", StoicEngine(store, settings, client=FakeClient([])))
+    monkeypatch.setattr(server, "_startup_error", None)
+
+    body = TestClient(server.app).get("/api/corpus").json()
+    assert body["provider"] == "local"
+    assert body["backend"] == "llama3.1:8b · localhost:11434"

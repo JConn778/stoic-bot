@@ -38,17 +38,24 @@ class FakeClient:
         self.beta = SimpleNamespace(messages=self.messages)
 
 
-def make_settings() -> Settings:
-    return Settings(
+def make_settings(**overrides) -> Settings:
+    defaults = dict(
         corpus_path=Path("unused.sqlite3"),
+        provider="anthropic",
         model="claude-opus-5",
+        base_url="http://localhost:11434/v1",
         api_key="test",
+        request_timeout=120,
         host="127.0.0.1",
         port=8000,
         passages_per_query=8,
         council_passages_per_voice=5,
         relevance_floor=0.8,
+        repair_attempts=1,
+        max_parallel_voices=3,
     )
+    defaults.update(overrides)
+    return Settings(**defaults)
 
 
 def make_engine(scripted):
@@ -199,3 +206,114 @@ def test_prompt_is_cached_and_uses_adaptive_thinking():
     assert call["thinking"] == {"type": "adaptive"}
     assert call["model"] == "claude-opus-5"
     assert "temperature" not in call
+
+
+# ------------------------------------------------------- running on a local model
+# The case that matters for anyone who does not want to pay: a smaller model
+# produces sloppier output, and the verifier is what makes that safe.
+
+
+def _local_engine(replies, calls):
+    import json
+
+    from stoic.providers.openai_compatible import OpenAICompatibleProvider
+    from tests.test_providers import FakeResponse
+
+    settings = make_settings(
+        provider="local", model="llama3.1:8b", api_key=None, repair_attempts=2
+    )
+
+    def opener(request, timeout):
+        calls.append(json.loads(request.data.decode("utf-8")))
+        return FakeResponse({"choices": [{"message": {"content": replies[len(calls) - 1]}}]})
+
+    provider = OpenAICompatibleProvider(settings, opener=opener)
+    return StoicEngine(build_fixture_store(), settings, provider=provider)
+
+
+def test_a_local_model_gets_corrected_and_then_succeeds():
+    calls = []
+    engine = _local_engine(
+        [
+            # Right reference, wrong brackets, plus one invented citation.
+            "The disturbance is yours [enchiridion:5]. Seneca agrees [letters:412].",
+            "The disturbance is the judgement you added [enchiridion:5].",
+        ],
+        calls,
+    )
+    answer = engine.counsel("someone insulted me and I am furious")
+
+    assert len(calls) == 2, "the first draft should have been sent back"
+    assert "letters:412" in calls[1]["messages"][-1]["content"]
+    assert answer.grounded
+    assert answer.text == "The disturbance is the judgement you added [1]."
+    assert answer.citations[0]["reference"] == "Enchiridion 5"
+
+
+def test_sloppy_but_honest_local_output_is_accepted_without_a_retry():
+    calls = []
+    engine = _local_engine(
+        ["The disturbance is the judgement you added [enchiridion:5]."], calls
+    )
+    answer = engine.counsel("someone insulted me and I am furious")
+
+    assert len(calls) == 1, "correct citations in loose syntax need no repair round"
+    assert answer.grounded
+    assert "[1]" in answer.text
+
+
+def test_a_local_model_that_keeps_fabricating_is_withheld():
+    calls = []
+    engine = _local_engine(
+        [
+            "Seneca settles it [letters:412].",
+            "Then Marcus settles it [meditations:99.9].",
+            "Or perhaps [letters:999].",
+        ],
+        calls,
+    )
+    answer = engine.counsel("someone insulted me and I am furious")
+
+    assert not answer.grounded
+    assert answer.text == prompts.VERIFICATION_FAILED_MESSAGE
+    assert answer.citations == []
+
+
+def test_an_unreachable_local_server_is_reported_not_crashed():
+    import urllib.error
+
+    from stoic.providers.openai_compatible import OpenAICompatibleProvider
+
+    settings = make_settings(provider="local", model="llama3.1:8b", api_key=None)
+
+    def opener(request, timeout):
+        raise urllib.error.URLError(ConnectionRefusedError("Connection refused"))
+
+    engine = StoicEngine(
+        build_fixture_store(), settings, provider=OpenAICompatibleProvider(settings, opener=opener)
+    )
+    answer = engine.counsel("someone insulted me and I am furious")
+
+    assert not answer.grounded
+    assert "ollama serve" in answer.text
+
+
+def test_council_voices_run_one_at_a_time_on_a_local_model():
+    """One local server gains nothing from concurrency and may thrash."""
+    settings = make_settings(provider="local", max_parallel_voices=1)
+    engine = StoicEngine(
+        build_fixture_store(),
+        settings,
+        client=FakeClient(
+            [
+                "You handed them your will [[discourses:1.1/1]].",
+                "Guard the hours [[letters:1]].",
+                "Remove the judgement [[meditations:4.7]].",
+                "They converge [[meditations:4.7]].",
+            ]
+        ),
+    )
+    result = engine.council("time is slipping away and I am angry")
+    # Sequential execution makes the scripted order deterministic.
+    assert [v.speaker for v in result.voices] == ["Epictetus", "Seneca", "Marcus Aurelius"]
+    assert all(v.grounded for v in result.voices)

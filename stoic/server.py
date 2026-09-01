@@ -36,10 +36,14 @@ def _boot() -> None:
     try:
         _engine = StoicEngine(_store, _settings)
     except Exception as exc:  # noqa: BLE001 - shown in the UI as a setup hint
-        _startup_error = (
-            f"No Anthropic credentials found ({exc}). Either add ANTHROPIC_API_KEY "
-            "to .env, or run `ant auth login`."
-        )
+        if _settings.provider == "anthropic":
+            _startup_error = (
+                f"No Anthropic credentials found ({exc}). Add ANTHROPIC_API_KEY to "
+                ".env, run `ant auth login`, or set STOIC_PROVIDER=local to run a "
+                "free model on this machine."
+            )
+        else:
+            _startup_error = f"Could not set up the model backend: {exc}"
 
 
 _boot()
@@ -78,6 +82,8 @@ def corpus_info() -> dict:
         "ready": _engine is not None,
         "error": _startup_error,
         "model": _settings.model,
+        "provider": _settings.provider,
+        "backend": _settings.backend_label,
         "total": _store.count(),
         "built_at": _store.get_meta("built_at"),
         "works": works,

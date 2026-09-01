@@ -7,6 +7,7 @@ const sendButton = document.getElementById("send");
 const drawer = document.getElementById("drawer");
 const drawerBody = document.getElementById("drawer-body");
 const statusRegion = document.getElementById("status-region");
+const challengeButton = document.getElementById("challenge-start");
 
 let history = [];
 let busy = false;
@@ -14,6 +15,8 @@ let closed = false;
 let inFlight = null;      // AbortController for the current request
 let elapsedTimer = null;
 let statusGeneration = 0;
+// When set, the composer is answering a challenge rather than asking a question.
+let challenge = null;   // { text, form_id, presses }
 
 // Citations are keyed by turn so that [1] in one answer never resolves to
 // another answer's first source.
@@ -230,6 +233,7 @@ function closeConversation() {
 
 function startOver() {
   closed = false;
+  challenge = null;
   history = [];
   citationsByTurn.clear();
   turnCounter = 0;
@@ -292,6 +296,123 @@ async function openCitation(turnId, n) {
 
 /* ------------------------------------------------------------------- ask */
 
+/* A challenge is the Stoics opening, rather than answering. It is entered from
+   the rail — where "I have nothing to bring" already lives — and the composer
+   then answers the challenge until it is let go. */
+async function startChallenge() {
+  if (busy || closed) return;
+  busy = true;
+  const generation = ++statusGeneration;
+  sendButton.disabled = true;
+  challengeButton.disabled = true;
+  clearOpening();
+  const started = Date.now();
+  inFlight = new AbortController();
+  setStatus("Choosing today's challenge", { cancellable: true, elapsedFrom: started });
+  startElapsed(started);
+
+  try {
+    const response = await fetch("/api/challenge", { signal: inFlight.signal });
+    if (!response.ok || !response.body) throw new Error(`server returned ${response.status}`);
+    await readEvents(response, (event) => {
+      if (event.type !== "voice") return;
+      addAnswer(event, "challenge");
+      if (event.grounded) {
+        challenge = { text: event.text, form_id: event.form_id, theme: event.theme, presses: 0 };
+        input.placeholder = "Your answer";
+        setStatus("Answer in your own words. It does not have to be flattering.");
+      }
+    });
+  } catch (error) {
+    setStatus("");
+    if (error.name !== "AbortError") {
+      addError(`Could not reach the server: ${error.message}`);
+    }
+  } finally {
+    stopElapsed();
+    inFlight = null;
+    busy = false;
+    challengeButton.disabled = false;
+    if (!closed) { sendButton.disabled = false; input.focus(); }
+    setTimeout(() => {
+      if (!busy && generation === statusGeneration && !challenge) setStatus("");
+    }, 6000);
+  }
+}
+
+async function answerChallenge(reply) {
+  if (busy || closed) return;
+  busy = true;
+  const generation = ++statusGeneration;
+  sendButton.disabled = true;
+  addUserTurn(reply);
+  const started = Date.now();
+  inFlight = new AbortController();
+  setStatus("Reading your answer", { cancellable: true, elapsedFrom: started });
+  startElapsed(started);
+
+  try {
+    const response = await fetch("/api/challenge/reply", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        challenge: challenge.text,
+        answer: reply,
+        form_id: challenge.form_id,
+        theme: challenge.theme,
+        press_count: challenge.presses,
+      }),
+      signal: inFlight.signal,
+    });
+    if (!response.ok || !response.body) throw new Error(`server returned ${response.status}`);
+    await readEvents(response, (event) => {
+      if (event.type !== "voice") return;
+      addAnswer(event, "challenge");
+      if (event.pressed) {
+        challenge.presses += 1;
+        setStatus("Try again with something more specific.");
+      } else {
+        // The challenge is done. The composer goes back to ordinary questions.
+        challenge = null;
+        input.placeholder = "What are you working through?";
+        setStatus("");
+      }
+    });
+  } catch (error) {
+    setStatus("");
+    if (error.name !== "AbortError") {
+      addError(`Could not reach the server: ${error.message}`, reply);
+    }
+  } finally {
+    stopElapsed();
+    inFlight = null;
+    busy = false;
+    if (!closed) { sendButton.disabled = false; input.focus(); }
+    setTimeout(() => {
+      if (!busy && generation === statusGeneration && !challenge) setStatus("");
+    }, 6000);
+  }
+}
+
+/* Shared SSE reader: both endpoints emit the same event shape. */
+async function readEvents(response, onEvent) {
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "";
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    buffer += decoder.decode(value, { stream: true });
+    let boundary;
+    while ((boundary = buffer.indexOf("\n\n")) !== -1) {
+      const chunk = buffer.slice(0, boundary).trim();
+      buffer = buffer.slice(boundary + 2);
+      if (!chunk.startsWith("data:")) continue;
+      onEvent(JSON.parse(chunk.slice(5).trim()));
+    }
+  }
+}
+
 async function ask(question) {
   if (busy || closed) return;
   busy = true;
@@ -316,44 +437,28 @@ async function ask(question) {
     });
     if (!response.ok || !response.body) throw new Error(`server returned ${response.status}`);
 
-    const reader = response.body.getReader();
-    const decoder = new TextDecoder();
-    let buffer = "";
     let voices = 0;
-
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      buffer += decoder.decode(value, { stream: true });
-
-      let boundary;
-      while ((boundary = buffer.indexOf("\n\n")) !== -1) {
-        const chunk = buffer.slice(0, boundary).trim();
-        buffer = buffer.slice(boundary + 2);
-        if (!chunk.startsWith("data:")) continue;
-
-        const event = JSON.parse(chunk.slice(5).trim());
-        if (event.type === "status") {
-          setStatus(event.message, { cancellable: true, elapsedFrom: started });
-        } else if (event.type === "voice") {
-          voices += 1;
-          const count = addAnswer(event, event.speaker_id === "counsel" ? "counsel" : "voice");
-          answered += `${event.speaker}: ${event.text}\n\n`;
-          // Say what landed, not the whole answer; the thread is no longer a
-          // live region, so this is the announcement.
-          setStatus(
-            mode === "council"
-              ? `${event.speaker} has answered. Waiting for the others…`
-              : `Answer ready${count ? `, ${count} citation${count === 1 ? "" : "s"}` : ""}.`,
-            { cancellable: mode === "council", elapsedFrom: started }
-          );
-        } else if (event.type === "synthesis") {
-          addAnswer(event, "synthesis");
-        } else if (event.type === "error") {
-          addError(event.message, question);
-        }
+    await readEvents(response, (event) => {
+      if (event.type === "status") {
+        setStatus(event.message, { cancellable: true, elapsedFrom: started });
+      } else if (event.type === "voice") {
+        voices += 1;
+        const count = addAnswer(event, event.speaker_id === "counsel" ? "counsel" : "voice");
+        answered += `${event.speaker}: ${event.text}\n\n`;
+        // Say what landed, not the whole answer; the thread is no longer a
+        // live region, so this is the announcement.
+        setStatus(
+          mode === "council"
+            ? `${event.speaker} has answered. Waiting for the others…`
+            : `Answer ready${count ? `, ${count} citation${count === 1 ? "" : "s"}` : ""}.`,
+          { cancellable: mode === "council", elapsedFrom: started }
+        );
+      } else if (event.type === "synthesis") {
+        addAnswer(event, "synthesis");
+      } else if (event.type === "error") {
+        addError(event.message, question);
       }
-    }
+    });
     // Counsel already set "Answer ready…" as each voice landed; only the room
     // needs a closing line.
     if (mode === "council" && voices) setStatus("The room has finished.");
@@ -394,7 +499,8 @@ form.addEventListener("submit", (event) => {
   if (!question) return;
   input.value = "";
   input.style.height = "auto";
-  ask(question);
+  if (challenge) answerChallenge(question);
+  else ask(question);
 });
 
 input.addEventListener("input", () => {
@@ -423,8 +529,14 @@ document.addEventListener("click", (event) => {
     ask(retry.dataset.question);
     return;
   }
+  if (event.target.closest("#challenge-start")) {
+    startChallenge();
+    return;
+  }
   const starter = event.target.closest(".starter");
   if (starter) {
+    challenge = null;
+    input.placeholder = "What are you working through?";
     // The rail stays live after Stoic-bot leaves; tapping one begins again
     // rather than doing nothing.
     if (closed) startOver();

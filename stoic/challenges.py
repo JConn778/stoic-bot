@@ -1,0 +1,167 @@
+"""Daily challenges: the Stoics putting a question to you, rather than waiting.
+
+Two things this module is careful about.
+
+**The challenge must be grounded like everything else.** A challenge posed "by
+the Stoics" is a claim about Stoic thought, so it rests on a retrieved passage
+and cites it. What this module supplies is only the *form* of the question --
+an inventory, a premeditation, an audit. Those forms are product design and are
+not attributed to anyone; the substance comes from the corpus.
+
+**A challenge that cannot be satisfied is a nag.** Pressing for a better answer
+is worth doing only when the standard is real and reachable. So the standard is
+engagement, not virtue: a specific, honest answer is accepted even when it is
+short or unflattering, and only evasion is pressed. The number of presses is
+capped, and the mechanical check below refuses to fire on anything but an
+explicit non-answer.
+"""
+
+from __future__ import annotations
+
+import datetime as _dt
+import hashlib
+import re
+from dataclasses import dataclass
+
+# How many times a response may be pressed before the challenge is let go.
+MAX_PRESSES = 2
+
+
+@dataclass(frozen=True)
+class ChallengeForm:
+    id: str
+    # What shape of question this is. Neutral scaffolding, not a Stoic claim.
+    shape: str
+    # Guidance to the model on how to build this kind of challenge.
+    instruction: str
+    # What a serious answer to this form looks like, used when pressing.
+    good_answer: str
+
+
+FORMS: list[ChallengeForm] = [
+    ChallengeForm(
+        id="inventory",
+        shape="an inventory of the day",
+        instruction=(
+            "Ask them to account for where their attention actually went today - "
+            "not how they feel about it. Ask for specifics they can count: hours, "
+            "occasions, the thing they reached for. Tie it to what the passage "
+            "says about attention or time."
+        ),
+        good_answer="named, countable things they actually did today",
+    ),
+    ChallengeForm(
+        id="premeditation",
+        shape="a rehearsal of something not yet lost",
+        instruction=(
+            "Name something ordinary they rely on and ask them to think through "
+            "losing it - not as a fear, as a rehearsal. Ask what would actually "
+            "change and what would not."
+        ),
+        good_answer="a concrete thing named, and an honest account of what its loss would change",
+    ),
+    ChallengeForm(
+        id="hypothetical",
+        shape="a scenario to test a principle against",
+        instruction=(
+            "Put a specific, plausible situation to them and ask what they would "
+            "do - not what a Stoic would do. Make the situation cost something "
+            "either way, so the answer cannot be free."
+        ),
+        good_answer="a decision they would actually make, with the cost acknowledged",
+    ),
+    ChallengeForm(
+        id="audit",
+        shape="an audit of something they are already doing",
+        instruction=(
+            "Ask them to examine a commitment, habit or arrangement they are "
+            "currently in, and say plainly what it is for. Press on whether the "
+            "reason they give is the real one."
+        ),
+        good_answer="a real commitment named, and a reason that is not a slogan",
+    ),
+    ChallengeForm(
+        id="retrospective",
+        shape="an examination of a recent reaction",
+        instruction=(
+            "Ask them to take one specific reaction they had recently - an "
+            "irritation, a flinch, a sulk - and separate what happened from what "
+            "they added to it."
+        ),
+        good_answer="one identifiable incident, with the event and the judgement pulled apart",
+    ),
+    ChallengeForm(
+        id="definition",
+        shape="a test of a word they lean on",
+        instruction=(
+            "Take a word people use to explain themselves - 'busy', 'need', "
+            "'unfair', 'have to' - and ask them to say what they mean by it in "
+            "their own case, precisely enough that it could be checked."
+        ),
+        good_answer="a definition specific enough to be wrong",
+    ),
+]
+
+# Themes the corpus can actually ground. Each is a retrieval query, not a claim.
+THEMES: list[tuple[str, str]] = [
+    ("attention", "time delay postpone present moment"),
+    ("anger", "anger insult provoked revenge"),
+    ("loss", "death loss mortal grief"),
+    ("possessions", "wealth possessions fortune poverty"),
+    ("fear", "fear future anxious danger"),
+    ("desire", "desire craving restrain appetite"),
+    ("duty", "duty work part social"),
+    ("reputation", "reputation praise blame opinion of others"),
+    ("control", "power control will choice externals"),
+    ("judgement", "opinion judgment assent appearance"),
+]
+
+
+def query_for_theme(theme: str) -> str | None:
+    """The retrieval query behind a theme name, so a reply can be judged
+    against the same ground the challenge was built on."""
+    for name, query in THEMES:
+        if name == theme:
+            return query
+    return None
+
+
+def for_date(day: _dt.date | None = None) -> tuple[ChallengeForm, str, str]:
+    """Pick the day's form and theme. Stable for a given date, different the next.
+
+    Deterministic rather than random so that a challenge does not change when
+    the page is reloaded, and so two people comparing notes on the same day are
+    talking about the same question.
+    """
+    day = day or _dt.date.today()
+    digest = hashlib.sha256(day.isoformat().encode("utf-8")).digest()
+    form = FORMS[digest[0] % len(FORMS)]
+    name, query = THEMES[digest[1] % len(THEMES)]
+    return form, name, query
+
+
+# Explicit non-answers. Deliberately narrow: a short reply can be an excellent
+# one ("I doomscrolled for three hours"), so only outright refusals to engage
+# are caught here. Everything else is a judgement, and goes to the model.
+_EVASIONS = (
+    r"i don'?t know",
+    r"no idea",
+    r"not sure",
+    r"idk",
+    r"nothing (?:much|really|special)?$",
+    r"^n/?a$",
+    r"^(?:the )?usual$",
+    r"^same as (?:usual|always)$",
+    r"^(?:ok|okay|fine|sure|yes|no|maybe|dunno)[.!]?$",
+)
+_EVASION_RE = re.compile("|".join(_EVASIONS), re.IGNORECASE)
+
+
+def is_non_answer(text: str) -> bool:
+    """True only for an explicit refusal to engage, not merely a short reply."""
+    stripped = text.strip().rstrip(".!")
+    if not stripped:
+        return True
+    if len(stripped.split()) > 12:
+        return False
+    return bool(_EVASION_RE.search(stripped))

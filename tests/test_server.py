@@ -150,3 +150,50 @@ def test_a_closing_answer_is_reported_to_the_client(monkeypatch):
     voice = next(e for e in sse_events(response) if e["type"] == "voice")
     assert voice["closed"] is True
     assert "[[END]]" not in voice["text"]
+
+
+def test_the_daily_challenge_endpoint_streams_a_grounded_challenge(monkeypatch):
+    # Pin the day, or the theme — and so which citations are valid — shifts.
+
+    from stoic import challenges
+
+    monkeypatch.setattr(
+        challenges, "for_date",
+        lambda day=None: (challenges.FORMS[0], "attention", "time delay postpone present moment"),
+    )
+    store = build_fixture_store()
+    settings = make_settings()
+    engine = StoicEngine(
+        store, settings,
+        client=FakeClient({"default": "Account for your attention [[meditations:6.13]]. Name one."}),
+    )
+    monkeypatch.setattr(server, "_store", store)
+    monkeypatch.setattr(server, "_settings", settings)
+    monkeypatch.setattr(server, "_engine", engine)
+    monkeypatch.setattr(server, "_startup_error", None)
+
+    response = TestClient(server.app).get("/api/challenge")
+    voice = next(e for e in sse_events(response) if e["type"] == "voice")
+    assert voice["grounded"] is True
+    assert voice["citations"], "a challenge must cite the passage it rests on"
+    assert voice["form_id"] and voice["theme"], "the client needs these to judge the reply"
+    assert voice["pressed"] is False
+
+
+def test_the_reply_endpoint_reports_whether_it_pressed(monkeypatch):
+    store = build_fixture_store()
+    settings = make_settings()
+    engine = StoicEngine(store, settings, client=FakeClient({"default": "unused"}))
+    monkeypatch.setattr(server, "_store", store)
+    monkeypatch.setattr(server, "_settings", settings)
+    monkeypatch.setattr(server, "_engine", engine)
+    monkeypatch.setattr(server, "_startup_error", None)
+
+    response = TestClient(server.app).post(
+        "/api/challenge/reply",
+        json={"challenge": "Account for your attention.", "answer": "I don't know",
+              "form_id": "inventory", "theme": "attention", "press_count": 0},
+    )
+    voice = next(e for e in sse_events(response) if e["type"] == "voice")
+    assert voice["pressed"] is True
+    assert voice["presses_left"] == 1

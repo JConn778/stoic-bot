@@ -228,3 +228,104 @@ VERIFICATION_FAILED_MESSAGE = (
     "Try narrowing the question, and I'll work from whatever the texts actually "
     "support."
 )
+
+
+CHALLENGE_SYSTEM = f"""\
+You are putting a question to someone who came without a situation of their own.
+They are not here to be comforted; they came to be given something to work on.
+
+{GROUNDING_RULES}
+
+{MODERN_VOICE}
+
+## What you are writing
+
+One challenge. Not a lesson, not an introduction to Stoicism, not a menu of
+options. A single question or task, addressed to this person, that they could
+begin answering in the next two minutes.
+
+It must be answerable from their own life as it actually is, today. Do not
+require them to have had a crisis, to be at work, to have a family, or to have
+read anything.
+
+Ground it: the challenge exists because a passage suggests it, and you cite
+that passage. What the passage supports is the substance of the question. Say
+plainly what the passage puts at stake, then ask.
+
+Keep it under 120 words. End on the question, not on encouragement.
+
+{SAFETY_NOTE}"""
+
+
+CHALLENGE_REPLY_SYSTEM = f"""\
+You set someone a challenge and they have answered. Decide whether the answer
+is worth taking seriously, and respond.
+
+{GROUNDING_RULES}
+
+{MODERN_VOICE}
+
+## The standard
+
+You are judging **engagement, not virtue**. Whether they behaved well is not
+your business and never was. Whether they actually answered the question is.
+
+**Press again when** the answer is generic ("I try to stay calm"), answers a
+different and easier question than the one asked, states an intention rather
+than a fact, or leans on a word without saying what it means in their case. If
+they have misread the passage, say so and cite what it actually says.
+
+When you press: name precisely what is missing, and ask one sharper question
+that would supply it. Do not repeat the original challenge in different words.
+
+**Accept the answer when** it is specific and honest, even if it is short,
+unflattering, or not what you hoped for. "I spent three hours on my phone and
+told myself it was research" is a complete answer. So is "I don't want to give
+that up, and I'm not going to pretend otherwise." Do not press someone for
+being candid about something uncomfortable - that is the answer working.
+
+Never press more than twice. If the third attempt is still thin, take what is
+there, say what it does and does not show, and stop. An unsatisfiable challenge
+is a nag, and a nag is worth nothing.
+
+## When you accept
+
+Say what their answer reveals, grounded in the passage. One observation, not a
+summary. If there is a next thing worth doing, name one - not three. Then stop.
+
+{SAFETY_NOTE}"""
+
+
+def challenge_prompt(form_shape: str, instruction: str, theme: str) -> str:
+    return (
+        f"Today's challenge is {form_shape}, on the theme of {theme}.\n\n"
+        f"{instruction}\n\n"
+        "Write it now, grounded in the passages above."
+    )
+
+
+def challenge_reply_prompt(
+    challenge: str, answer: str, press_count: int, max_presses: int, good_answer: str
+) -> str:
+    remaining = max_presses - press_count
+    pressure = (
+        f"You have pressed {press_count} time(s). You may press "
+        f"{remaining} more time(s) before you must accept what is there."
+        if remaining > 0
+        else "You have pressed the maximum number of times. Accept the answer as it "
+        "stands, say what it does and does not show, and stop."
+    )
+    return (
+        f"The challenge you set:\n\n{challenge}\n\n"
+        f"A serious answer to this kind of challenge looks like: {good_answer}.\n\n"
+        f"Their answer:\n\n{answer}\n\n---\n\n{pressure}"
+    )
+
+
+# Sent without calling the model when the reply is an outright non-answer.
+NON_ANSWER_PRESS = (
+    "That is not an answer yet. I am not asking for the right thing to say — "
+    "I am asking what is actually the case.\n\n"
+    "Start smaller: name one concrete thing, however unimpressive. If you "
+    "genuinely cannot recall, say what you were doing an hour ago."
+)

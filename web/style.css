@@ -212,6 +212,32 @@ main.main {
 
 .starter:hover { border-color: var(--accent); color: var(--ink); }
 
+.challenge-start {
+  flex: 0 0 auto;
+  padding: 8px 15px;
+  border: 1px solid var(--accent);
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--ink);
+  font-family: ui-sans-serif, system-ui, sans-serif;
+  font-size: 13.5px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.challenge-start:hover { background: var(--accent); color: var(--on-accent); }
+.challenge-start[disabled] { opacity: 0.5; cursor: default; }
+
+/* A challenge is the Stoics speaking first, so it is set apart from the
+   answers that follow a question. */
+.turn.challenge {
+  border-left: 2px solid var(--accent);
+  padding-left: 18px;
+}
+
+.turn.challenge .speaker { color: var(--accent); }
+
 .starter-shuffle {
   flex: 0 0 auto;
   width: 30px;

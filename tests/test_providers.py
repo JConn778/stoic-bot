@@ -62,9 +62,9 @@ def local_provider(opener, **overrides):
 
 
 def test_returns_the_assistant_text():
-    provider = local_provider(opener_returning(completion("Grounded [[enchiridion:5]].")))
+    provider = local_provider(opener_returning(completion("Grounded [[discourses:1.25]].")))
     assert provider.complete("SYSTEM", [{"role": "user", "content": "hi"}]) == (
-        "Grounded [[enchiridion:5]]."
+        "Grounded [[discourses:1.25]]."
     )
 
 

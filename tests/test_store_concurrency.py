@@ -25,7 +25,7 @@ def _run(work):
 
 def test_concurrent_lookups_do_not_corrupt_the_connection():
     store = build_fixture_store()
-    ids = ["enchiridion:5", "meditations:4.7", "letters:1", "discourses:1.1/1"]
+    ids = ["discourses:1.25", "meditations:4.7", "meditations:6.13", "discourses:1.1/1"]
 
     def work(i):
         return len(store.get_many(ids))
@@ -52,9 +52,9 @@ def test_mixed_reads_from_many_threads_stay_consistent():
         if kind == 0:
             return len(retrieval.retrieve(store, "anger insult", limit=3).hits) > 0
         if kind == 1:
-            return store.get("enchiridion:5") is not None
+            return store.get("discourses:1.25") is not None
         if kind == 2:
             return len(store.locus_passages("discourses", "1.1")) == 2
-        return store.count() == 9
+        return store.count() == 7
 
     assert all(_run(work))

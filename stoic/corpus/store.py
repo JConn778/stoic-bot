@@ -233,7 +233,12 @@ class CorpusStore:
             "WHERE passages_fts MATCH ?",
         ]
         params: list[object] = [match]
-        if work_ids:
+        if work_ids is not None:
+            # An empty restriction means "no works are permitted", not "no
+            # restriction". Treating it as the latter would let a philosopher
+            # with nothing in the corpus cite everyone else's passages.
+            if not work_ids:
+                return []
             marks = ",".join("?" * len(work_ids))
             sql.append(f"AND p.work_id IN ({marks})")
             params.extend(work_ids)

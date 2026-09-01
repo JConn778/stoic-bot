@@ -66,12 +66,6 @@ def build_complete_corpus() -> CorpusStore:
         for chapter in range(1, chapters + 1):
             add("discourses", "epictetus", f"{book}.{chapter}", counter)
             counter += 1
-    for chapter in range(1, 54):  # Enchiridion
-        add("enchiridion", "epictetus", str(chapter), counter)
-        counter += 1
-    for letter in range(1, 125):  # Seneca's letters
-        add("letters", "seneca", str(letter), counter)
-        counter += 1
 
     store.add_passages(passages)
     store.finalize()
@@ -83,18 +77,41 @@ def corpus():
     return build_complete_corpus()
 
 
-def test_a_clean_corpus_passes_every_check(corpus):
+def _as_real_corpus(corpus, tmp_path):
+    """Write the fixture to disk with the provenance a real build records."""
+    import sqlite3
+
+    corpus.conn.execute(
+        "UPDATE passages SET source_url = replace(source_url, '/SYNTHETIC/', '/')"
+    )
+    corpus.set_meta("source", "en.wikisource.org")
+    corpus.finalize()
+    path = tmp_path / "corpus.sqlite3"
+    disk = sqlite3.connect(str(path))
+    corpus.conn.backup(disk)
+    disk.commit()
+    disk.close()
+    return path
+
+
+def test_a_clean_corpus_passes_every_check(corpus, tmp_path):
+    """A clean corpus now includes provenance: it must have been built from the
+    source texts, not assembled from fixtures."""
+    _as_real_corpus(corpus, tmp_path)
     failures = [c for c in run_checks(corpus) if not c.ok]
     assert failures == [], [f"{c.name}: {c.detail}" for c in failures]
 
 
-def test_missing_letter_is_reported_as_a_gap(corpus):
-    corpus.conn.execute("DELETE FROM passages WHERE work_id='letters' AND locus='63'")
+def test_a_missing_section_is_reported_as_a_gap(corpus):
+    corpus.conn.execute(
+        "DELETE FROM passages WHERE work_id='meditations' AND locus='6.13'"
+    )
     corpus.finalize()
-    checks = {c.name: c for c in check_numbering_gaps(corpus)}
-    letters = checks["numbering · Moral Letters to Lucilius"]
-    assert not letters.ok
-    assert "63" in letters.detail
+    meditations = next(
+        c for c in check_numbering_gaps(corpus) if c.name.endswith("Meditations")
+    )
+    assert not meditations.ok
+    assert "book 6 missing 13" in meditations.detail
 
 
 def test_a_run_of_missing_sections_is_reported_compactly(corpus):
@@ -174,13 +191,13 @@ def test_malformed_reference_is_caught(corpus):
 
 
 def test_missing_source_link_is_caught(corpus):
-    corpus.conn.execute("UPDATE passages SET source_url='' WHERE id='letters:1'")
+    corpus.conn.execute("UPDATE passages SET source_url='' WHERE id='meditations:6.13'")
     check = check_source_links(corpus)
     assert not check.ok
 
 
 def test_truncated_passage_is_caught(corpus):
-    corpus.conn.execute("UPDATE passages SET text='too short' WHERE id='letters:1'")
+    corpus.conn.execute("UPDATE passages SET text='too short' WHERE id='meditations:6.13'")
     check = check_passage_text(corpus)
     assert not check.ok
     assert "empty or near-empty" in check.detail
@@ -200,3 +217,59 @@ def test_missing_finds_holes_in_a_run_from_one():
     assert _missing(set()) == []
     # A run that starts late is missing everything before it.
     assert _missing({3, 4}) == [1, 2]
+
+
+def test_a_corpus_without_provenance_is_refused_for_sign_off(corpus, capsys, tmp_path):
+    """Checking placeholder text against a real edition certifies nothing, and
+    the mismatch looks exactly like a parser bug. It must be impossible."""
+    import sqlite3
+
+    from stoic.ingest.__main__ import main
+
+    path = tmp_path / "fixture.sqlite3"
+    disk = sqlite3.connect(str(path))
+    corpus.conn.backup(disk)
+    disk.commit()
+    disk.close()
+
+    assert main(["--corpus", str(path), "sample"]) == 2
+    out = capsys.readouterr().out
+    assert "NOT A REAL CORPUS" in out
+    assert "make setup" in out
+    # It must not print anything that could be mistaken for a checklist.
+    assert "[ ] text appears at this reference" not in out
+
+
+def test_verify_reports_provenance(corpus, tmp_path):
+    from stoic.ingest.verify import check_provenance
+
+    assert not check_provenance(corpus).ok
+    _as_real_corpus(corpus, tmp_path)
+    assert check_provenance(corpus).ok
+
+
+def test_sample_pairs_every_passage_with_its_source(corpus, capsys, tmp_path):
+    """The spot-check is the only way the numbering can be validated, so the
+    command must always print a reference and a resolvable link together."""
+    from stoic.ingest.__main__ import main
+
+    path = _as_real_corpus(corpus, tmp_path)
+    assert main(["--corpus", str(path), "sample", "--count", "8", "--seed", "3"]) == 0
+    out = capsys.readouterr().out
+
+    # One block per work, each with a reference, a link and a checkbox.
+    for title in ("Meditations", "The Discourses of Epictetus"):
+        assert title in out, f"{title} missing from the spot check"
+    assert out.count("[ ] text appears at this reference in the source") >= 2
+    assert "https://" in out
+    assert "You are checking the NUMBERING" in out
+
+
+def test_sample_is_reproducible_by_seed(corpus, capsys, tmp_path):
+    from stoic.ingest.__main__ import main
+
+    path = _as_real_corpus(corpus, tmp_path)
+    main(["--corpus", str(path), "sample", "--seed", "5"])
+    first = capsys.readouterr().out
+    main(["--corpus", str(path), "sample", "--seed", "5"])
+    assert capsys.readouterr().out == first

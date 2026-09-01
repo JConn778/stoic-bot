@@ -7,8 +7,15 @@ else depends on:
 * how a passage in each work is cited (the canonical locus format), and
 * where the public-domain source text is fetched from.
 
-Only works with surviving primary text and a public-domain English translation
-are listed. Doxographical reports *about* the early Stoa (Zeno, Cleanthes,
+Only works with surviving primary text, a public-domain English translation,
+and an edition that carries its own canonical numbering are listed. The last
+condition is not pedantry: the Standard Ebooks Meditations has George Long's
+text but no section numbers, and numbering it by paragraph position puts
+4.7 at 4.8 — every citation in the work quietly wrong.
+
+Epictetus' Enchiridion and Seneca's Moral Letters are absent for want of a
+verified source, not because they do not belong. Seneca therefore has no works
+here and cannot speak until one is found. Doxographical reports *about* the early Stoa (Zeno, Cleanthes,
 Chrysippus) are deliberately absent: what survives of them is secondhand
 summary, and this project does not put words in a philosopher's mouth.
 """
@@ -93,8 +100,8 @@ WORKS: dict[str, Work] = {
         author_id="marcus_aurelius",
         title="Meditations",
         cite_title="Meditations",
-        translator="George Long",
-        translation_year=1862,
+        translator="Meric Casaubon",
+        translation_year=1634,
         license="Public domain",
         wikisource_root="The Thoughts of the Emperor Marcus Aurelius Antoninus",
         subpage_pattern=r"^Book\s+([IVXL]+|\d+)$",
@@ -117,34 +124,6 @@ WORKS: dict[str, Work] = {
         expected_min_passages=90,
         locus_pattern=r"^\d+\.\d+$",
         notes="Cited as book.chapter, e.g. Discourses 1.1.",
-    ),
-    "enchiridion": Work(
-        id="enchiridion",
-        author_id="epictetus",
-        title="The Encheiridion, or Manual",
-        cite_title="Enchiridion",
-        translator="George Long",
-        translation_year=1877,
-        license="Public domain",
-        wikisource_root="The Discourses of Epictetus; with the Encheiridion and Fragments",
-        subpage_pattern=r"^The Encheiridion,? or Manual$",
-        expected_divisions=1,
-        expected_min_passages=40,
-        notes="Cited by chapter, e.g. Enchiridion 5.",
-    ),
-    "letters": Work(
-        id="letters",
-        author_id="seneca",
-        title="Moral Letters to Lucilius",
-        cite_title="Letters",
-        translator="Richard Mott Gummere",
-        translation_year=1917,
-        license="Public domain",
-        wikisource_root="Moral letters to Lucilius",
-        subpage_pattern=r"^Letter\s+(\d+)$",
-        expected_divisions=124,
-        expected_min_passages=124,
-        notes="Cited by letter number, e.g. Letters 78.",
     ),
 }
 
@@ -176,15 +155,25 @@ def format_reference(work_id: str, locus: str) -> str:
     return f"{work(work_id).cite_title} {locus}"
 
 
-ROMAN = {
-    "I": 1, "II": 2, "III": 3, "IV": 4, "V": 5, "VI": 6,
-    "VII": 7, "VIII": 8, "IX": 9, "X": 10, "XI": 11, "XII": 12,
-}
+_ROMAN_VALUES = {"I": 1, "V": 5, "X": 10, "L": 50, "C": 100, "D": 500, "M": 1000}
 
 
 def to_int(token: str) -> int | None:
-    """Parse an arabic or roman division number as found in source headings."""
-    token = token.strip()
+    """Parse an arabic or roman division number as found in source headings.
+
+    Meditations sections run past XL and Discourses chapters past XXX, so this
+    parses roman numerals properly rather than from a small lookup table.
+    """
+    token = token.strip().upper().rstrip(".")
+    if not token:
+        return None
     if token.isdigit():
         return int(token)
-    return ROMAN.get(token.upper())
+    if any(c not in _ROMAN_VALUES for c in token):
+        return None
+    total = 0
+    for i, c in enumerate(token):
+        value = _ROMAN_VALUES[c]
+        nxt = _ROMAN_VALUES.get(token[i + 1]) if i + 1 < len(token) else 0
+        total += -value if nxt > value else value
+    return total or None

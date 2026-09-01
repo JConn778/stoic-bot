@@ -1,4 +1,4 @@
-.PHONY: install setup corpus verify stats serve test clean
+.PHONY: install setup corpus verify stats sample serve test clean
 
 install:
 	python3 -m pip install -e ".[dev]"
@@ -21,6 +21,15 @@ verify:
 
 stats:
 	python3 -m stoic.ingest stats
+
+# Print passages beside their sources so a person can confirm the numbering.
+# `verify` proves the corpus is structurally sound; only this can establish
+# that a passage really sits at the reference it claims.
+# Override the sample with:  make sample SEED=7 COUNT=12
+SEED ?= 1
+COUNT ?= 8
+sample:
+	@python3 -m stoic.ingest sample --seed $(SEED) --count $(COUNT)
 
 serve:
 	python3 -m stoic.server

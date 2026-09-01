@@ -11,47 +11,66 @@
 <div class="app">
   <header class="masthead">
     <div class="brand">
-      <h1>Stoic&#8203;-bot</h1>
+      <h1>Stoic-bot</h1>
       <p class="tagline">Every claim traced to a passage you can open.</p>
     </div>
-    <div class="modes" role="radiogroup" aria-label="Conversation mode">
-      <button class="mode is-active" data-mode="counsel" role="radio" aria-checked="true">
-        <span class="mode-name">Counsel</span>
-        <span class="mode-hint">One voice, all four works</span>
-      </button>
-      <button class="mode" data-mode="council" role="radio" aria-checked="false">
-        <span class="mode-name">The room</span>
-        <span class="mode-hint">Each philosopher, their own works only</span>
-      </button>
-    </div>
+
+    <!-- Native radios: arrow-key navigation, grouping and checked state come
+         from the platform. The previous scripted role="radiogroup" declared
+         behaviour it did not implement. -->
+    <fieldset class="modes">
+      <legend class="visually-hidden">Conversation mode</legend>
+      <label class="mode">
+        <input type="radio" name="mode" value="counsel" checked>
+        <span class="mode-box">
+          <span class="mode-name">Counsel</span>
+          <span class="mode-hint">One voice, all four works</span>
+        </span>
+      </label>
+      <label class="mode">
+        <input type="radio" name="mode" value="council">
+        <span class="mode-box">
+          <span class="mode-name">The room</span>
+          <span class="mode-hint">Each philosopher, their own works only</span>
+        </span>
+      </label>
+    </fieldset>
   </header>
 
-  <main id="thread" class="thread" aria-live="polite">
-    <div class="opening">
-      <p>Bring a situation, a decision, or a concept you want taken apart.</p>
+  <main class="main">
+    <div id="thread" class="thread">
+      <div class="opening">
+        <p>Bring a situation, a decision, or a concept you want taken apart.</p>
+      </div>
     </div>
-  </main>
 
-  <div class="starters" id="starters" aria-label="Suggested openings">
-    <button class="starter-shuffle" id="shuffle" title="Show other openings"
-            aria-label="Show other openings">&#8635;</button>
+  <!-- Scoped live region. Announcing the whole thread read every answer and
+       every source line aloud on each update. -->
+  <div class="status-region" id="status-region" role="status" aria-live="polite"></div>
+
+  <div class="starters" id="starters" role="group" aria-label="Suggested openings">
+    <button type="button" class="starter-shuffle" id="shuffle"
+            aria-label="Show other suggested openings">&#8635;</button>
     <div class="starter-rail" id="starter-rail"></div>
   </div>
 
   <form id="composer" class="composer">
-    <textarea id="input" rows="1" placeholder="What are you working through?"
-              aria-label="Your message" required></textarea>
-    <button type="submit" id="send" aria-label="Send">Ask</button>
+    <label class="visually-hidden" for="input">Your message</label>
+    <textarea id="input" rows="1" placeholder="What are you working through?" required></textarea>
+    <button type="submit" id="send">Ask</button>
   </form>
+
+  </main>
 
   <footer class="corpus" id="corpus"></footer>
 </div>
 
-<aside class="drawer" id="drawer" hidden aria-label="Cited passage">
-  <button class="drawer-close" id="drawer-close" aria-label="Close">&times;</button>
+<!-- Native <dialog> + showModal(): focus containment, inert background,
+     Escape-to-close and focus restoration are provided by the platform. -->
+<dialog class="drawer" id="drawer" aria-labelledby="drawer-title">
+  <button type="button" class="drawer-close" id="drawer-close" aria-label="Close passage">&times;</button>
   <div class="drawer-body" id="drawer-body"></div>
-</aside>
-<div class="scrim" id="scrim" hidden></div>
+</dialog>
 
 <script src="/static/app.js"></script>
 </body>

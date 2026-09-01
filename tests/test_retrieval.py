@@ -33,10 +33,10 @@ def test_retrieval_finds_the_thematically_right_passage():
 
 def test_retrieval_can_be_restricted_to_one_philosophers_works():
     store = build_fixture_store()
-    found = retrieval.retrieve(store, "time is slipping away from me", work_ids=["letters"])
+    found = retrieval.retrieve(store, "time is slipping away from me", work_ids=["meditations"])
     assert found.hits
-    assert all(hit.passage.work_id == "letters" for hit in found.hits)
-    assert all(hit.passage.author_id == "seneca" for hit in found.hits)
+    assert all(hit.passage.work_id == "meditations" for hit in found.hits)
+    assert all(hit.passage.author_id == "marcus_aurelius" for hit in found.hits)
 
 
 def test_unrelated_query_returns_nothing_or_is_marked_thin():
@@ -47,7 +47,7 @@ def test_unrelated_query_returns_nothing_or_is_marked_thin():
 
 def test_diversify_caps_how_much_one_locus_can_dominate():
     store = build_fixture_store()
-    passages = store.get_many(["discourses:1.1/1", "discourses:1.1/2", "enchiridion:5"])
+    passages = store.get_many(["discourses:1.1/1", "discourses:1.1/2", "discourses:1.25"])
     hits = [SearchHit(passage=p, score=10 - i) for i, p in enumerate(passages)]
     kept = retrieval.diversify(hits, limit=3, max_per_locus=1, max_per_work=5)
     loci = [(h.passage.work_id, h.passage.locus) for h in kept[:2]]
@@ -69,3 +69,12 @@ def test_sources_block_leads_with_the_citable_id():
     first_id = found.ids[0]
     assert block.startswith(f"[[{first_id}]]")
     assert "tr. " in block
+
+
+def test_an_empty_work_restriction_matches_nothing():
+    """A philosopher with no works in the corpus must not fall through to
+    everyone else's passages — that would break council isolation."""
+    store = build_fixture_store()
+    assert store.search(["opinion"], work_ids=[]) == []
+    assert store.search(["opinion"], work_ids=None), "None still means unrestricted"
+    assert retrieval.retrieve(store, "opinion judgement", work_ids=[]).hits == []

@@ -81,7 +81,13 @@ def _emit(
     pieces = chunk_text(text)
     multi = len(pieces) > 1
     for index, piece in enumerate(pieces, start=1):
-        if len(piece) < MIN_PASSAGE_CHARS:
+        # The minimum length exists to discard stray fragments left by
+        # splitting a long unit. A whole section that is simply short is not a
+        # fragment — Marcus writes many ("Straight of itself, not made
+        # straight." is all of Meditations 7.9) — so it is kept.
+        if multi and len(piece) < MIN_PASSAGE_CHARS:
+            continue
+        if not piece.strip():
             continue
         part = index if multi else 0
         result.passages.append(

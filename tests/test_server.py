@@ -1,0 +1,111 @@
+import json
+
+import pytest
+from fastapi.testclient import TestClient
+
+from stoic import server
+from stoic.engine import StoicEngine
+from tests.fixtures import build_fixture_store
+from tests.test_engine import FakeClient, make_settings
+
+
+@pytest.fixture
+def client(monkeypatch):
+    store = build_fixture_store()
+    scripted = [
+        "You handed them your will [[discourses:1.1/1]].",
+        "Guard the hours [[letters:1]].",
+        "Remove the judgement [[meditations:4.7]].",
+        "They converge on the judgement [[meditations:4.7]].",
+    ]
+    engine = StoicEngine(store, make_settings(), client=FakeClient(scripted))
+    monkeypatch.setattr(server, "_store", store)
+    monkeypatch.setattr(server, "_engine", engine)
+    monkeypatch.setattr(server, "_startup_error", None)
+    return TestClient(server.app)
+
+
+def sse_events(response) -> list[dict]:
+    events = []
+    for chunk in response.text.split("\n\n"):
+        chunk = chunk.strip()
+        if chunk.startswith("data:"):
+            events.append(json.loads(chunk[5:].strip()))
+    return events
+
+
+def test_corpus_endpoint_reports_translations_and_counts(client):
+    body = client.get("/api/corpus").json()
+    assert body["ready"] is True
+    assert body["total"] == 9
+    titles = {w["title"] for w in body["works"]}
+    assert "Meditations" in titles
+    letters = next(w for w in body["works"] if w["id"] == "letters")
+    assert letters["translator"] == "Richard Mott Gummere"
+    assert letters["license"] == "Public domain"
+    # The UI shows which model is answering, so it has to be reported.
+    assert body["model"] == "claude-opus-5"
+
+
+def test_context_endpoint_rejoins_a_chunked_section(client):
+    # The id contains a slash; the route must not truncate it.
+    body = client.get("/api/context/discourses:1.1/1").json()
+    assert body["reference"] == "Discourses 1.1"
+    assert body["author"] == "Epictetus"
+    # Both parts of the chapter come back, so the quote can be read in place.
+    assert "Concerning anger" in body["text"]
+    assert "A second part" in body["text"]
+
+
+def test_context_endpoint_404s_on_an_unknown_passage(client):
+    assert client.get("/api/context/meditations:99.9").status_code == 404
+
+
+def test_ask_counsel_streams_one_verified_voice(client):
+    response = client.post(
+        "/api/ask", json={"question": "someone insulted me and I am furious"}
+    )
+    assert response.status_code == 200
+    events = sse_events(response)
+    kinds = [e["type"] for e in events]
+    assert "voice" in kinds and kinds[-1] == "done"
+
+    voice = next(e for e in events if e["type"] == "voice")
+    assert voice["grounded"] is True
+    assert "[[" not in voice["text"]
+    assert voice["citations"][0]["reference"].startswith("Discourses")
+
+
+def test_ask_council_streams_each_voice_then_a_synthesis(client):
+    response = client.post(
+        "/api/ask",
+        json={"question": "time is slipping away and I am angry", "mode": "council"},
+    )
+    events = sse_events(response)
+    voices = [e for e in events if e["type"] == "voice"]
+    assert len(voices) == 3
+    assert {v["speaker"] for v in voices} == {"Epictetus", "Seneca", "Marcus Aurelius"}
+    assert any(e["type"] == "synthesis" for e in events)
+    assert events[-1]["type"] == "done"
+
+
+def test_ask_rejects_an_unknown_mode(client):
+    response = client.post(
+        "/api/ask", json={"question": "hello", "mode": "seance"}
+    )
+    assert response.status_code == 422
+
+
+def test_ask_reports_a_missing_corpus_instead_of_crashing(monkeypatch):
+    monkeypatch.setattr(server, "_engine", None)
+    monkeypatch.setattr(server, "_startup_error", "No corpus. Build it with: make corpus")
+    response = TestClient(server.app).post("/api/ask", json={"question": "hello"})
+    events = sse_events(response)
+    assert events[0]["type"] == "error"
+    assert "make corpus" in events[0]["message"]
+
+
+def test_index_and_static_assets_are_served(client):
+    assert client.get("/").status_code == 200
+    assert client.get("/static/app.js").status_code == 200
+    assert client.get("/static/style.css").status_code == 200

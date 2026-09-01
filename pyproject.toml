@@ -1,0 +1,26 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "stoic-bot"
+version = "0.1.0"
+description = "A Stoic counsel engine grounded in verifiable, citable primary texts."
+requires-python = ">=3.10"
+dependencies = [
+    "anthropic>=0.40",
+    "fastapi>=0.110",
+    "uvicorn[standard]>=0.27",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8.0"]
+
+[project.scripts]
+stoic = "stoic.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["stoic*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

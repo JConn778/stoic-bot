@@ -1,0 +1,11 @@
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+*.egg-info/
+.pytest_cache/
+.env
+
+# Built corpus artifacts. Rebuild with `make corpus`.
+data/*.sqlite3
+data/cache/

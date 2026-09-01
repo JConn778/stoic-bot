@@ -11,7 +11,7 @@ import concurrent.futures
 from dataclasses import dataclass, field
 from typing import Callable, Iterable, Sequence
 
-import anthropic
+import httpx
 
 from stoic import citations, prompts, retrieval
 from stoic.citations import ValidationResult
@@ -22,7 +22,7 @@ from stoic.retrieval import Retrieval
 
 MAX_TOKENS = 8000
 REPAIR_ATTEMPTS = 1
-FALLBACK_BETA = "server-side-fallback-2026-07-01"
+OLLAMA_API_BASE = "http://localhost:11434/v1"
 
 
 @dataclass
@@ -63,29 +63,15 @@ class CouncilResult:
         }
 
 
-def build_client(settings: Settings) -> anthropic.Anthropic:
-    """Construct the API client from whichever credential the user actually has.
-
-    An unset ANTHROPIC_API_KEY does not mean there are no credentials: the SDK
-    also resolves ANTHROPIC_AUTH_TOKEN, an `ant auth login` profile, and
-    workload identity federation. Passing api_key=None explicitly would skip
-    that chain, so the bare constructor is used when no key is configured.
-    """
-    if settings.api_key:
-        return anthropic.Anthropic(api_key=settings.api_key)
-    return anthropic.Anthropic()
-
-
 class StoicEngine:
     def __init__(
         self,
         store: CorpusStore,
         settings: Settings,
-        client: anthropic.Anthropic | None = None,
     ):
         self.store = store
         self.settings = settings
-        self.client = client or build_client(settings)
+        self.client = httpx.Client(base_url=OLLAMA_API_BASE, timeout=300.0)
 
     # ----------------------------------------------------------- model calls
 
@@ -97,39 +83,36 @@ class StoicEngine:
         effort: str = "high",
     ) -> str:
         """One verified-later completion. Returns the assistant's text."""
-        system_blocks = [
-            {
-                "type": "text",
-                "text": system,
-                # The system prompt is identical across turns of a mode, so it
-                # is the natural cache breakpoint.
-                "cache_control": {"type": "ephemeral"},
-            }
+        # Prepare messages with system prompt prepended
+        all_messages = [
+            {"role": "user", "content": system + "\n\n[Instructions above. User message below.]\n\n"}
         ]
-        kwargs = dict(
-            model=self.settings.model,
-            max_tokens=MAX_TOKENS,
-            system=system_blocks,
-            messages=messages,
-            thinking={"type": "adaptive"},
-            output_config={"effort": effort},
-        )
+        for msg in messages[:-1]:
+            all_messages.append(msg)
+        # Append the last user message
+        if messages:
+            all_messages.append(messages[-1])
+        
         try:
-            response = self.client.beta.messages.create(
-                **kwargs, betas=[FALLBACK_BETA], fallbacks="default"
+            response = self.client.post(
+                "/chat/completions",
+                json={
+                    "model": self.settings.model,
+                    "messages": all_messages,
+                    "max_tokens": MAX_TOKENS,
+                    "temperature": 0.7,
+                },
             )
-        except (anthropic.BadRequestError, anthropic.NotFoundError):
-            # Account without the server-side fallback beta: same request, no
-            # fallback routing.
-            response = self.client.messages.create(**kwargs)
-
-        if getattr(response, "stop_reason", None) == "refusal":
+            response.raise_for_status()
+            data = response.json()
+            return data["choices"][0]["message"]["content"].strip()
+        except httpx.RequestError as e:
             raise RuntimeError(
-                "The model declined this request. Rephrasing usually resolves it."
+                f"Failed to connect to Ollama at {OLLAMA_API_BASE}. "
+                f"Is Ollama running? Error: {e}"
             )
-        return "".join(
-            block.text for block in response.content if getattr(block, "type", "") == "text"
-        ).strip()
+        except (KeyError, ValueError) as e:
+            raise RuntimeError(f"Unexpected response from Ollama: {e}")
 
     # ------------------------------------------------------------ generation
 

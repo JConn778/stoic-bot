@@ -47,6 +47,26 @@ All of them speak in current, plain English. The Victorian register belongs to
 the nineteenth-century translations, not to the people, and it gets in the way of
 thinking with them.
 
+### It can end the conversation
+
+Most chat tools are built to keep you talking — a question tacked onto every
+answer, three more avenues you could explore. This one isn't. A turn can end on
+a plain statement, and Stoic-bot will stop when stopping is the honest thing:
+
+- **The work is done.** You have what you came for, so it finishes rather than
+  inventing a next step.
+- **The texts are exhausted and you're pressing anyway.** If you ask the same
+  thing in new words, argue with what a passage plainly says, or look for a
+  permission this material can't give, it says once what it can and cannot
+  support — and leaves. Restating the same answer more gently to stay in the
+  conversation would be a kind of dishonesty.
+- **It has already told you the texts don't reach.** Hitting that wall twice
+  ends it, instead of serving the same apology again.
+
+Ending is deliberately reserved for exhaustion, not friction — disagreeing with
+it, pushing back, or asking something hard is a conversation worth staying in.
+When it does leave, the composer closes and one tap starts a new conversation.
+
 ## Setup
 
 ```bash

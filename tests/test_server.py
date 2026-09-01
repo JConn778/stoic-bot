@@ -127,3 +127,25 @@ def test_corpus_endpoint_names_a_local_backend_by_host(monkeypatch):
     body = TestClient(server.app).get("/api/corpus").json()
     assert body["provider"] == "local"
     assert body["backend"] == "llama3.1:8b · localhost:11434"
+
+
+def test_a_closing_answer_is_reported_to_the_client(monkeypatch):
+    """The UI disables the composer on this flag, so it has to reach the wire."""
+    store = build_fixture_store()
+    settings = make_settings()
+    engine = StoicEngine(
+        store,
+        settings,
+        client=FakeClient({"default": "Nothing further [[discourses:1.1/1]].\n\n[[END]]"}),
+    )
+    monkeypatch.setattr(server, "_store", store)
+    monkeypatch.setattr(server, "_settings", settings)
+    monkeypatch.setattr(server, "_engine", engine)
+    monkeypatch.setattr(server, "_startup_error", None)
+
+    response = TestClient(server.app).post(
+        "/api/ask", json={"question": "someone insulted me and I am furious"}
+    )
+    voice = next(e for e in sse_events(response) if e["type"] == "voice")
+    assert voice["closed"] is True
+    assert "[[END]]" not in voice["text"]

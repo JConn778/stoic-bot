@@ -9,6 +9,7 @@ const scrim = document.getElementById("scrim");
 let mode = "counsel";
 let history = [];
 let busy = false;
+let closed = false;
 
 // Citations are keyed by turn so that [1] in one answer never resolves to
 // another answer's first source.
@@ -150,6 +151,42 @@ function addAnswer(payload, kind) {
   el.innerHTML = parts.join("");
   thread.appendChild(el);
   scrollToEnd();
+
+  if (payload.closed) closeConversation();
+}
+
+/* Stoic-bot can end a conversation: when the work is done, or when the texts
+   have nothing further and restating that in softer words would just be
+   padding. Ending it is a real stop, not a prompt to keep typing — but it is
+   always one tap to begin again. */
+function closeConversation() {
+  if (thread.querySelector(".closed-note")) return;
+  closed = true;
+  input.disabled = true;
+  sendButton.disabled = true;
+  input.placeholder = "This conversation has ended";
+
+  const note = document.createElement("div");
+  note.className = "closed-note";
+  note.innerHTML =
+    "<span>Stoic-bot has left the conversation.</span>" +
+    '<button class="restart" id="restart">Start a new one</button>';
+  thread.appendChild(note);
+  scrollToEnd();
+}
+
+function startOver() {
+  closed = false;
+  history = [];
+  citationsByTurn.clear();
+  turnCounter = 0;
+  thread.innerHTML =
+    '<div class="opening"><p>Bring a situation, a decision, or a concept you ' +
+    "want taken apart.</p></div>";
+  input.disabled = false;
+  sendButton.disabled = false;
+  input.placeholder = "What are you working through?";
+  input.focus();
 }
 
 function addError(message) {
@@ -203,7 +240,7 @@ function closeDrawer() {
 /* ------------------------------------------------------------------- ask */
 
 async function ask(question) {
-  if (busy) return;
+  if (busy || closed) return;
   busy = true;
   sendButton.disabled = true;
   addUserTurn(question);
@@ -261,8 +298,10 @@ async function ask(question) {
     addError(`Could not reach the server: ${error.message}`);
   } finally {
     busy = false;
-    sendButton.disabled = false;
-    input.focus();
+    if (!closed) {
+      sendButton.disabled = false;
+      input.focus();
+    }
   }
 }
 
@@ -304,8 +343,15 @@ document.querySelectorAll(".mode").forEach((button) => {
 document.addEventListener("click", (event) => {
   const starter = event.target.closest(".starter");
   if (starter) {
+    // The rail stays live after Stoic-bot leaves; tapping one begins again
+    // rather than doing nothing.
+    if (closed) startOver();
     input.value = starter.textContent.trim();
     form.requestSubmit();
+    return;
+  }
+  if (event.target.closest(".restart")) {
+    startOver();
     return;
   }
   const cite = event.target.closest(".cite, .source-line");

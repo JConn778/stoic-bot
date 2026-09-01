@@ -317,3 +317,105 @@ def test_council_voices_run_one_at_a_time_on_a_local_model():
     # Sequential execution makes the scripted order deterministic.
     assert [v.speaker for v in result.voices] == ["Epictetus", "Seneca", "Marcus Aurelius"]
     assert all(v.grounded for v in result.voices)
+
+
+# --------------------------------------------------------------- ending a talk
+# Stoic-bot can stop. It should do so when the work is done, or when the texts
+# have nothing further and restating that in gentler words would just be
+# padding — but a single philosopher must not end the room for everyone.
+
+
+def test_counsel_can_end_the_conversation():
+    engine, _ = make_engine(
+        ["That is what the passage supports, and I have nothing further "
+         "[[enchiridion:5]].\n\n[[END]]"]
+    )
+    answer = engine.counsel("someone insulted me and I am furious")
+
+    assert answer.closed
+    assert answer.grounded
+    assert "[[END]]" not in answer.text
+    assert "END" not in answer.text.split()[-1], "the sentinel must not be shown"
+    assert answer.as_dict()["closed"] is True
+
+
+def test_an_ordinary_answer_does_not_end_the_conversation():
+    engine, _ = make_engine(["The disturbance is the judgement [[enchiridion:5]]."])
+    answer = engine.counsel("someone insulted me and I am furious")
+    assert not answer.closed
+    assert answer.as_dict()["closed"] is False
+
+
+def test_one_philosopher_cannot_end_the_room():
+    """The sentinel is stripped from a persona's turn but does not close."""
+    script = dict(COUNCIL_SCRIPT)
+    script["You are Epictetus,"] = "You handed them your will [[discourses:1.1/1]].\n\n[[END]]"
+    engine, _ = make_engine(script)
+    result = engine.council("time is slipping away and I am angry about it")
+
+    epictetus = next(v for v in result.voices if v.speaker == "Epictetus")
+    assert not epictetus.closed, "a single voice must not end the room"
+    assert "[[END]]" not in epictetus.text, "the sentinel is still stripped"
+    assert not result.closed
+
+
+def test_the_moderator_can_end_the_room():
+    script = dict(COUNCIL_SCRIPT)
+    script["You are moderating"] = "They converge [[meditations:4.7]].\n\n[[END]]"
+    engine, _ = make_engine(script)
+    result = engine.council("time is slipping away and I am angry about it")
+
+    assert result.synthesis.closed
+    assert result.closed
+    assert "[[END]]" not in result.synthesis.text
+    assert result.as_dict()["closed"] is True
+
+
+def test_the_closing_sentinel_survives_a_repair_round():
+    """A draft that fails verification and then closes still closes."""
+    engine, client = make_engine(
+        [
+            "Seneca settles it [[letters:999]].\n\n[[END]]",
+            "I can support this much and no more [[enchiridion:5]].\n\n[[END]]",
+        ]
+    )
+    answer = engine.counsel("someone insulted me and I am furious")
+    assert len(client.messages.calls) == 2
+    assert answer.grounded and answer.closed
+
+
+def test_the_first_time_the_texts_do_not_reach_it_stays_open():
+    engine, client = make_engine(["unused"])
+    answer = engine.counsel("kubernetes ingress controller tail latency")
+    assert answer.text == prompts.NO_MATERIAL_MESSAGE
+    assert not answer.closed
+    assert client.messages.calls == []
+
+
+def test_hitting_the_same_wall_twice_ends_the_conversation():
+    """Restating "I can't ground that" in gentler words would be padding."""
+    engine, client = make_engine(["unused"])
+    answer = engine.counsel(
+        "what about kubernetes though",
+        history=[
+            Turn("user", "kubernetes ingress controller"),
+            Turn("assistant", prompts.NO_MATERIAL_MESSAGE),
+        ],
+    )
+    assert answer.closed
+    assert answer.text == prompts.NO_MATERIAL_CLOSING
+    assert answer.text != prompts.NO_MATERIAL_MESSAGE, "must not simply repeat itself"
+    assert client.messages.calls == [], "still no reason to call the model"
+
+
+def test_a_productive_conversation_is_unaffected_by_an_earlier_miss():
+    engine, _ = make_engine(["The disturbance is the judgement [[enchiridion:5]]."])
+    answer = engine.counsel(
+        "someone insulted me and I am furious",
+        history=[
+            Turn("user", "kubernetes"),
+            Turn("assistant", prompts.NO_MATERIAL_MESSAGE),
+        ],
+    )
+    assert answer.grounded
+    assert not answer.closed, "a miss earlier must not close a turn that lands"

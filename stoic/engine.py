@@ -33,6 +33,9 @@ class Answer:
     text: str
     citations: list[dict] = field(default_factory=list)
     grounded: bool = True
+    # The conversation is finished — either the work is done, or the texts have
+    # nothing further and repeating that in softer words would be padding.
+    closed: bool = False
     notes: list[str] = field(default_factory=list)
 
     def as_dict(self) -> dict:
@@ -42,6 +45,7 @@ class Answer:
             "text": self.text,
             "citations": self.citations,
             "grounded": self.grounded,
+            "closed": self.closed,
             "notes": self.notes,
         }
 
@@ -51,10 +55,16 @@ class CouncilResult:
     voices: list[Answer]
     synthesis: Answer | None = None
 
+    @property
+    def closed(self) -> bool:
+        """Only the moderator can close the room."""
+        return bool(self.synthesis and self.synthesis.closed)
+
     def as_dict(self) -> dict:
         return {
             "voices": [v.as_dict() for v in self.voices],
             "synthesis": self.synthesis.as_dict() if self.synthesis else None,
+            "closed": self.closed,
         }
 
 
@@ -104,6 +114,7 @@ class StoicEngine:
         speaker: str,
         speaker_id: str,
         effort: str = "high",
+        may_close: bool = False,
     ) -> Answer:
         """Generate, verify against the corpus, and repair once if needed."""
         messages: list[dict] = [
@@ -125,6 +136,12 @@ class StoicEngine:
                     grounded=False,
                     notes=["The model backend could not be reached."],
                 )
+            # A closing sentinel is stripped either way; only counsel and the
+            # moderator may actually end things, so one philosopher cannot walk
+            # out of the room on everyone else's behalf.
+            closed = may_close and prompts.CLOSE_SENTINEL in raw
+            raw = raw.replace(prompts.CLOSE_SENTINEL, "").strip()
+
             # Normalise once, so validation and rendering see identical text.
             raw = citations.normalize_markers(raw, allowed)
             result = citations.validate(
@@ -141,6 +158,7 @@ class StoicEngine:
                     text=rendered.text,
                     citations=rendered.citations,
                     grounded=True,
+                    closed=closed,
                     notes=[v.detail for v in result.violations],
                 )
             if attempt < attempts:
@@ -164,11 +182,23 @@ class StoicEngine:
             self.store, question, limit=self.settings.passages_per_query
         )
         if not found.hits:
+            # Saying "I can't ground that" a second time, in softer words, would
+            # be padding. If this wall has already been hit in this
+            # conversation, say so once more and leave.
+            already_said = any(
+                turn.role == "assistant" and prompts.NO_MATERIAL_FRAGMENT in turn.content
+                for turn in history
+            )
             return Answer(
                 speaker="Stoic counsel",
                 speaker_id="counsel",
-                text=prompts.NO_MATERIAL_MESSAGE,
+                text=(
+                    prompts.NO_MATERIAL_CLOSING
+                    if already_said
+                    else prompts.NO_MATERIAL_MESSAGE
+                ),
                 grounded=True,
+                closed=already_said,
                 notes=["No passage in the corpus matched this question."],
             )
 
@@ -183,6 +213,7 @@ class StoicEngine:
             allowed=found.passages,
             speaker="Stoic counsel",
             speaker_id="counsel",
+            may_close=True,
         )
 
     def council(
@@ -295,4 +326,5 @@ class StoicEngine:
             speaker="The room",
             speaker_id="synthesis",
             effort="low",
+            may_close=True,
         )

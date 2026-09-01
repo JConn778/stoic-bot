@@ -222,7 +222,10 @@ def test_an_error_payload_is_surfaced():
 
 @contextmanager
 def env(monkeypatch, **values):
-    for key in ("STOIC_PROVIDER", "ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN"):
+    for key in (
+        "STOIC_PROVIDER", "STOIC_API_KEY", "STOIC_BASE_URL",
+        "ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_BASE_URL",
+    ):
         monkeypatch.delenv(key, raising=False)
     for key, value in values.items():
         monkeypatch.setenv(key, value)
@@ -238,6 +241,46 @@ def test_no_configuration_at_all_defaults_to_a_free_local_model(monkeypatch):
 
 def test_an_anthropic_key_selects_anthropic(monkeypatch):
     with env(monkeypatch, ANTHROPIC_API_KEY="sk-ant-x"):
+        settings = config.load_settings()
+    assert settings.provider == config.ANTHROPIC
+
+
+def test_an_anthropic_key_is_never_sent_to_a_local_backend(monkeypatch):
+    """A credential belongs only to the service it was issued for.
+
+    Someone with an Anthropic key in their environment who runs the local
+    backend must not have that key forwarded to whatever STOIC_BASE_URL names —
+    their own Ollama, or a third-party free tier that would then have it.
+    """
+    with env(monkeypatch, ANTHROPIC_API_KEY="sk-ant-secret", STOIC_PROVIDER="local"):
+        settings = config.load_settings()
+    assert settings.provider == config.LOCAL
+    assert settings.api_key is None
+
+
+def test_a_local_shim_is_not_mistaken_for_anthropic_credentials(monkeypatch):
+    """The usual recipe for pointing other tools at a local model exports
+    ANTHROPIC_BASE_URL=http://localhost:11434 alongside a placeholder
+    ANTHROPIC_AUTH_TOKEN=ollama. Those are not Anthropic credentials, and
+    reading them as such sends someone to debug a connection to Anthropic that
+    they never asked for.
+    """
+    with env(
+        monkeypatch,
+        ANTHROPIC_BASE_URL="http://localhost:11434",
+        ANTHROPIC_AUTH_TOKEN="ollama",
+    ):
+        settings = config.load_settings()
+    assert settings.provider == config.LOCAL
+    assert settings.api_key is None
+
+
+def test_a_real_anthropic_base_url_still_selects_anthropic(monkeypatch):
+    with env(
+        monkeypatch,
+        ANTHROPIC_BASE_URL="https://api.anthropic.com",
+        ANTHROPIC_API_KEY="sk-ant-x",
+    ):
         settings = config.load_settings()
     assert settings.provider == config.ANTHROPIC
 

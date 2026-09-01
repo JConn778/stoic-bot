@@ -116,20 +116,44 @@ class OpenAICompatibleProvider:
         except Exception:  # noqa: BLE001 - the status code is the useful part
             pass
         if exc.code == 404:
+            if self._is_local:
+                return (
+                    f"{self.settings.base_url} has no model called {self.settings.model!r}. "
+                    f"Install it first:  ollama pull {self.settings.model}"
+                )
+            # A hosted endpoint cannot be "pulled" to. Free tiers retire model
+            # names regularly, so a 404 there usually means the name has moved.
             return (
                 f"{self.settings.base_url} has no model called {self.settings.model!r}. "
-                f"With Ollama, install it first:  ollama pull {self.settings.model}"
+                "Check the provider's current model list and update STOIC_MODEL — "
+                "hosted free tiers retire model names often."
             )
         if exc.code in (401, 403):
+            if self._is_local:
+                return (
+                    f"{self.settings.base_url} rejected the credentials. Set STOIC_API_KEY "
+                    "if this endpoint needs one (a local Ollama does not)."
+                )
+            missing = "STOIC_API_KEY is not set" if not self.settings.api_key else "the key was rejected"
             return (
-                f"{self.settings.base_url} rejected the credentials. Set STOIC_API_KEY "
-                "if this endpoint needs one (a local Ollama does not)."
+                f"{self.settings.base_url} rejected the credentials — {missing}. "
+                "Check STOIC_API_KEY in your .env."
             )
         return f"{self.settings.base_url} returned HTTP {exc.code}. {detail}".strip()
 
+    @property
+    def _is_local(self) -> bool:
+        """Whether the endpoint is a model server on this machine.
+
+        Advice differs entirely: a local server can be started and pulled to, a
+        hosted one can only be configured differently.
+        """
+        host = self.settings.base_url
+        return "localhost" in host or "127.0.0.1" in host
+
     def _offline_hint(self, exc: urllib.error.URLError) -> str:
         host = self.settings.base_url
-        if "localhost" in host or "127.0.0.1" in host:
+        if self._is_local:
             return (
                 f"Nothing is listening at {host} ({exc.reason}). Start your model "
                 "server first — for Ollama that is `ollama serve`, and check the model "

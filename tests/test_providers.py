@@ -58,6 +58,18 @@ def local_provider(opener, **overrides):
     return OpenAICompatibleProvider(settings, opener=opener)
 
 
+def hosted_provider(opener, *, api_key=None, **overrides):
+    """A free hosted tier, which speaks the same dialect but fails differently."""
+    settings = make_settings(
+        provider="local",
+        model="meta-llama/llama-3.3-70b-instruct:free",
+        base_url="https://openrouter.ai/api/v1",
+        api_key=api_key,
+        **overrides,
+    )
+    return OpenAICompatibleProvider(settings, opener=opener)
+
+
 # ----------------------------------------------------------------- happy path
 
 
@@ -148,6 +160,37 @@ def test_rejected_credentials_point_at_the_right_setting():
     with pytest.raises(ProviderError) as excinfo:
         provider.complete("s", [])
     assert "STOIC_API_KEY" in str(excinfo.value)
+
+
+def test_a_missing_hosted_model_does_not_tell_you_to_pull_it():
+    """`ollama pull` is not a thing you can do to openrouter.ai.
+
+    Free tiers retire model names regularly, so this 404 is the one a new user
+    is most likely to hit, and sending them to install a local model would
+    send them to set up the exact thing they chose a hosted tier to avoid.
+    """
+    error = urllib.error.HTTPError("url", 404, "Not Found", {}, None)
+    provider = hosted_provider(opener_raising(error))
+    message = str(pytest.raises(ProviderError, provider.complete, "s", []).value)
+    assert "ollama" not in message.lower()
+    assert "STOIC_MODEL" in message
+
+
+def test_a_hosted_endpoint_says_when_the_key_is_simply_missing():
+    """An unset key and a wrong key need different fixes; the 401 is identical."""
+    error = urllib.error.HTTPError("url", 401, "Unauthorized", {}, None)
+    provider = hosted_provider(opener_raising(error), api_key=None)
+    message = str(pytest.raises(ProviderError, provider.complete, "s", []).value)
+    assert "not set" in message
+    assert "a local Ollama does not" not in message
+
+
+def test_an_unreachable_hosted_endpoint_does_not_say_to_start_a_server():
+    error = urllib.error.URLError("nodename nor servname provided")
+    provider = hosted_provider(opener_raising(error))
+    message = str(pytest.raises(ProviderError, provider.complete, "s", []).value)
+    assert "ollama serve" not in message
+    assert "openrouter.ai" in message
 
 
 def test_a_server_that_is_not_running_says_so_plainly():

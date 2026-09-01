@@ -33,7 +33,7 @@ text is exactly what this project exists to avoid putting in front of you.
 
 ## Two ways to use it
 
-**Counsel** — one voice working the problem with you, drawing on all four works.
+**Counsel** — one voice working the problem with you, drawing on the whole corpus.
 
 Both modes keep a rail of tappable openings above the composer for the whole
 session — picking the next thread to pull is often the hardest part.
@@ -95,8 +95,8 @@ When it does leave, the composer closes and one tap starts a new conversation.
 
 ```bash
 make install                 # dependencies
-cp .env.example .env         # defaults to a free local model; no key needed
-make setup                   # build the corpus and verify it (~2-5 min)
+cp .env.example .env         # then pick a backend — see the top of the file
+make setup                   # build the corpus and verify it (seconds)
 make serve                   # http://127.0.0.1:8000
 ```
 
@@ -105,11 +105,18 @@ build reported problems — which is exactly when you want the report. (Don't us
 `make corpus && make verify`: the `&&` skips verification precisely in the failing
 case. The separate targets still exist for rebuilding one work at a time.)
 
-The build needs outbound access to `en.wikisource.org` and makes about 145
-read-only requests, spaced politely. It touches no other host, **makes no calls to
-Anthropic and costs nothing** — your API key is only used when you ask a question.
-Pages are cached under `data/cache/`, so re-runs are quick and `--offline` works
-afterwards. Everything is written inside `data/`, which is git-ignored.
+The build shallow-clones two public-domain editions from GitHub — Project
+Gutenberg's Meditations and Standard Ebooks' Discourses — and parses them. It
+touches no other host and **makes no calls to any model provider**: building the
+corpus costs nothing, and a model is only used when you ask a question. The
+clones are cached under `~/.cache/stoic-bot`, so re-runs need no network at all.
+The corpus is written to `data/`, which is git-ignored — it is a build artifact,
+not source, so a fresh checkout has to run this once.
+
+Both editions were chosen for their *numbering*. Standard Ebooks' Meditations
+carries George Long's text but prints no section numbers, and numbering it by
+paragraph position puts 4.7 at 4.8 — which would make every citation in the work
+quietly wrong while every structural check still passed.
 
 ### What verification checks
 

@@ -1,4 +1,5 @@
 from pathlib import Path
+import threading
 from types import SimpleNamespace
 
 from stoic import prompts
@@ -20,15 +21,32 @@ class FakeResponse:
 
 
 class FakeMessages:
-    """Replays scripted completions and records what it was asked."""
+    """Replays scripted completions and records what it was asked.
+
+    Council voices are generated on separate threads, so a plain list popped
+    per call assigns replies to whichever persona happens to arrive first. That
+    is a race, and it made these tests flaky. Pass a dict keyed by a fragment of
+    the system prompt to bind a reply to a specific speaker; list mode remains
+    for single-call tests and pops under a lock.
+    """
 
     def __init__(self, scripted):
-        self.scripted = list(scripted)
+        self.routed = dict(scripted) if isinstance(scripted, dict) else None
+        self.scripted = None if self.routed else list(scripted)
         self.calls = []
+        self._lock = threading.Lock()
 
     def create(self, **kwargs):
-        self.calls.append(kwargs)
-        text = self.scripted.pop(0) if self.scripted else "No answer."
+        system = kwargs["system"][0]["text"]
+        with self._lock:
+            self.calls.append(kwargs)
+            if self.routed is not None:
+                text = next(
+                    (v for k, v in self.routed.items() if k in system),
+                    self.routed.get("default", "No answer."),
+                )
+            else:
+                text = self.scripted.pop(0) if self.scripted else "No answer."
         return FakeResponse(text)
 
 
@@ -38,17 +56,34 @@ class FakeClient:
         self.beta = SimpleNamespace(messages=self.messages)
 
 
-def make_settings() -> Settings:
-    return Settings(
+# Council replies keyed to their speaker, so parallel generation is
+# deterministic regardless of thread scheduling.
+COUNCIL_SCRIPT = {
+    "You are Epictetus,": "You handed them your will [[discourses:1.1/1]].",
+    "You are Seneca,": "Guard the hours [[letters:1]].",
+    "You are Marcus Aurelius,": "Remove the judgement [[meditations:4.7]].",
+    "You are moderating": "They converge on the judgement [[meditations:4.7]].",
+}
+
+
+def make_settings(**overrides) -> Settings:
+    defaults = dict(
         corpus_path=Path("unused.sqlite3"),
+        provider="anthropic",
         model="claude-opus-5",
+        base_url="http://localhost:11434/v1",
         api_key="test",
+        request_timeout=120,
         host="127.0.0.1",
         port=8000,
         passages_per_query=8,
         council_passages_per_voice=5,
         relevance_floor=0.8,
+        repair_attempts=1,
+        max_parallel_voices=3,
     )
+    defaults.update(overrides)
+    return Settings(**defaults)
 
 
 def make_engine(scripted):
@@ -124,14 +159,7 @@ def test_history_is_passed_through_to_the_model():
 
 
 def test_council_restricts_each_philosopher_to_their_own_works():
-    engine, client = make_engine(
-        [
-            "You handed them your will [[discourses:1.1/1]].",
-            "Guard the hours [[letters:1]].",
-            "Remove the judgement [[meditations:4.7]].",
-            "They converge on the judgement [[meditations:4.7]].",
-        ]
-    )
+    engine, client = make_engine(COUNCIL_SCRIPT)
     result = engine.council("time is slipping away and I am angry about it")
 
     speakers = {v.speaker for v in result.voices}
@@ -162,14 +190,7 @@ def test_council_restricts_each_philosopher_to_their_own_works():
 
 
 def test_council_produces_a_closing_synthesis():
-    engine, _ = make_engine(
-        [
-            "You handed them your will [[discourses:1.1/1]].",
-            "Guard the hours [[letters:1]].",
-            "Remove the judgement [[meditations:4.7]].",
-            "They converge on the judgement [[meditations:4.7]].",
-        ]
-    )
+    engine, _ = make_engine(COUNCIL_SCRIPT)
     result = engine.council("time is slipping away and I am angry about it")
     assert result.synthesis is not None
     assert result.synthesis.speaker == "The room"
@@ -177,14 +198,7 @@ def test_council_produces_a_closing_synthesis():
 
 
 def test_council_streams_each_voice_as_it_lands():
-    engine, _ = make_engine(
-        [
-            "You handed them your will [[discourses:1.1/1]].",
-            "Guard the hours [[letters:1]].",
-            "Remove the judgement [[meditations:4.7]].",
-            "They converge [[meditations:4.7]].",
-        ]
-    )
+    engine, _ = make_engine(COUNCIL_SCRIPT)
     seen = []
     engine.council("time is slipping away and I am angry", on_voice=seen.append)
     assert len(seen) == 3
@@ -199,3 +213,209 @@ def test_prompt_is_cached_and_uses_adaptive_thinking():
     assert call["thinking"] == {"type": "adaptive"}
     assert call["model"] == "claude-opus-5"
     assert "temperature" not in call
+
+
+# ------------------------------------------------------- running on a local model
+# The case that matters for anyone who does not want to pay: a smaller model
+# produces sloppier output, and the verifier is what makes that safe.
+
+
+def _local_engine(replies, calls):
+    import json
+
+    from stoic.providers.openai_compatible import OpenAICompatibleProvider
+    from tests.test_providers import FakeResponse
+
+    settings = make_settings(
+        provider="local", model="llama3.1:8b", api_key=None, repair_attempts=2
+    )
+
+    def opener(request, timeout):
+        calls.append(json.loads(request.data.decode("utf-8")))
+        return FakeResponse({"choices": [{"message": {"content": replies[len(calls) - 1]}}]})
+
+    provider = OpenAICompatibleProvider(settings, opener=opener)
+    return StoicEngine(build_fixture_store(), settings, provider=provider)
+
+
+def test_a_local_model_gets_corrected_and_then_succeeds():
+    calls = []
+    engine = _local_engine(
+        [
+            # Right reference, wrong brackets, plus one invented citation.
+            "The disturbance is yours [enchiridion:5]. Seneca agrees [letters:412].",
+            "The disturbance is the judgement you added [enchiridion:5].",
+        ],
+        calls,
+    )
+    answer = engine.counsel("someone insulted me and I am furious")
+
+    assert len(calls) == 2, "the first draft should have been sent back"
+    assert "letters:412" in calls[1]["messages"][-1]["content"]
+    assert answer.grounded
+    assert answer.text == "The disturbance is the judgement you added [1]."
+    assert answer.citations[0]["reference"] == "Enchiridion 5"
+
+
+def test_sloppy_but_honest_local_output_is_accepted_without_a_retry():
+    calls = []
+    engine = _local_engine(
+        ["The disturbance is the judgement you added [enchiridion:5]."], calls
+    )
+    answer = engine.counsel("someone insulted me and I am furious")
+
+    assert len(calls) == 1, "correct citations in loose syntax need no repair round"
+    assert answer.grounded
+    assert "[1]" in answer.text
+
+
+def test_a_local_model_that_keeps_fabricating_is_withheld():
+    calls = []
+    engine = _local_engine(
+        [
+            "Seneca settles it [letters:412].",
+            "Then Marcus settles it [meditations:99.9].",
+            "Or perhaps [letters:999].",
+        ],
+        calls,
+    )
+    answer = engine.counsel("someone insulted me and I am furious")
+
+    assert not answer.grounded
+    assert answer.text == prompts.VERIFICATION_FAILED_MESSAGE
+    assert answer.citations == []
+
+
+def test_an_unreachable_local_server_is_reported_not_crashed():
+    import urllib.error
+
+    from stoic.providers.openai_compatible import OpenAICompatibleProvider
+
+    settings = make_settings(provider="local", model="llama3.1:8b", api_key=None)
+
+    def opener(request, timeout):
+        raise urllib.error.URLError(ConnectionRefusedError("Connection refused"))
+
+    engine = StoicEngine(
+        build_fixture_store(), settings, provider=OpenAICompatibleProvider(settings, opener=opener)
+    )
+    answer = engine.counsel("someone insulted me and I am furious")
+
+    assert not answer.grounded
+    assert "ollama serve" in answer.text
+
+
+def test_council_voices_run_one_at_a_time_on_a_local_model():
+    """One local server gains nothing from concurrency and may thrash."""
+    settings = make_settings(provider="local", max_parallel_voices=1)
+    engine = StoicEngine(
+        build_fixture_store(),
+        settings,
+        client=FakeClient(COUNCIL_SCRIPT),
+    )
+    result = engine.council("time is slipping away and I am angry")
+    # Sequential execution makes the scripted order deterministic.
+    assert [v.speaker for v in result.voices] == ["Epictetus", "Seneca", "Marcus Aurelius"]
+    assert all(v.grounded for v in result.voices)
+
+
+# --------------------------------------------------------------- ending a talk
+# Stoic-bot can stop. It should do so when the work is done, or when the texts
+# have nothing further and restating that in gentler words would just be
+# padding — but a single philosopher must not end the room for everyone.
+
+
+def test_counsel_can_end_the_conversation():
+    engine, _ = make_engine(
+        ["That is what the passage supports, and I have nothing further "
+         "[[enchiridion:5]].\n\n[[END]]"]
+    )
+    answer = engine.counsel("someone insulted me and I am furious")
+
+    assert answer.closed
+    assert answer.grounded
+    assert "[[END]]" not in answer.text
+    assert "END" not in answer.text.split()[-1], "the sentinel must not be shown"
+    assert answer.as_dict()["closed"] is True
+
+
+def test_an_ordinary_answer_does_not_end_the_conversation():
+    engine, _ = make_engine(["The disturbance is the judgement [[enchiridion:5]]."])
+    answer = engine.counsel("someone insulted me and I am furious")
+    assert not answer.closed
+    assert answer.as_dict()["closed"] is False
+
+
+def test_one_philosopher_cannot_end_the_room():
+    """The sentinel is stripped from a persona's turn but does not close."""
+    script = dict(COUNCIL_SCRIPT)
+    script["You are Epictetus,"] = "You handed them your will [[discourses:1.1/1]].\n\n[[END]]"
+    engine, _ = make_engine(script)
+    result = engine.council("time is slipping away and I am angry about it")
+
+    epictetus = next(v for v in result.voices if v.speaker == "Epictetus")
+    assert not epictetus.closed, "a single voice must not end the room"
+    assert "[[END]]" not in epictetus.text, "the sentinel is still stripped"
+    assert not result.closed
+
+
+def test_the_moderator_can_end_the_room():
+    script = dict(COUNCIL_SCRIPT)
+    script["You are moderating"] = "They converge [[meditations:4.7]].\n\n[[END]]"
+    engine, _ = make_engine(script)
+    result = engine.council("time is slipping away and I am angry about it")
+
+    assert result.synthesis.closed
+    assert result.closed
+    assert "[[END]]" not in result.synthesis.text
+    assert result.as_dict()["closed"] is True
+
+
+def test_the_closing_sentinel_survives_a_repair_round():
+    """A draft that fails verification and then closes still closes."""
+    engine, client = make_engine(
+        [
+            "Seneca settles it [[letters:999]].\n\n[[END]]",
+            "I can support this much and no more [[enchiridion:5]].\n\n[[END]]",
+        ]
+    )
+    answer = engine.counsel("someone insulted me and I am furious")
+    assert len(client.messages.calls) == 2
+    assert answer.grounded and answer.closed
+
+
+def test_the_first_time_the_texts_do_not_reach_it_stays_open():
+    engine, client = make_engine(["unused"])
+    answer = engine.counsel("kubernetes ingress controller tail latency")
+    assert answer.text == prompts.NO_MATERIAL_MESSAGE
+    assert not answer.closed
+    assert client.messages.calls == []
+
+
+def test_hitting_the_same_wall_twice_ends_the_conversation():
+    """Restating "I can't ground that" in gentler words would be padding."""
+    engine, client = make_engine(["unused"])
+    answer = engine.counsel(
+        "what about kubernetes though",
+        history=[
+            Turn("user", "kubernetes ingress controller"),
+            Turn("assistant", prompts.NO_MATERIAL_MESSAGE),
+        ],
+    )
+    assert answer.closed
+    assert answer.text == prompts.NO_MATERIAL_CLOSING
+    assert answer.text != prompts.NO_MATERIAL_MESSAGE, "must not simply repeat itself"
+    assert client.messages.calls == [], "still no reason to call the model"
+
+
+def test_a_productive_conversation_is_unaffected_by_an_earlier_miss():
+    engine, _ = make_engine(["The disturbance is the judgement [[enchiridion:5]]."])
+    answer = engine.counsel(
+        "someone insulted me and I am furious",
+        history=[
+            Turn("user", "kubernetes"),
+            Turn("assistant", prompts.NO_MATERIAL_MESSAGE),
+        ],
+    )
+    assert answer.grounded
+    assert not answer.closed, "a miss earlier must not close a turn that lands"

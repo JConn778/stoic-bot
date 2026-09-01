@@ -7,14 +7,16 @@ name = "stoic-bot"
 version = "0.1.0"
 description = "A Stoic counsel engine grounded in verifiable, citable primary texts."
 requires-python = ">=3.10"
+# The core runs on a local model and needs no vendor SDK at all.
 dependencies = [
-    "httpx>=0.25",
     "fastapi>=0.110",
     "uvicorn[standard]>=0.27",
 ]
 
 [project.optional-dependencies]
-dev = ["pytest>=8.0"]
+# Only needed to answer with Claude; the local backend is plain HTTP.
+anthropic = ["anthropic>=1.0"]
+dev = ["pytest>=8.0", "anthropic>=1.0"]
 
 [project.scripts]
 stoic = "stoic.cli:main"

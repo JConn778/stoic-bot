@@ -1,0 +1,71 @@
+name: CI
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # The full supported range. This is not ceremony: a data race in the
+        # corpus store was invisible on 3.10 and 3.11 and failed every run on
+        # 3.12, whose sqlite3 module checks cross-thread use more strictly.
+        python-version: ["3.10", "3.11", "3.12", "3.13"]
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+          cache: pip
+          cache-dependency-path: pyproject.toml
+
+      - name: Install
+        run: python -m pip install --upgrade pip && python -m pip install -e ".[dev]" pyflakes
+
+      - name: Lint
+        run: python -m pyflakes stoic/ tests/
+
+      - name: Test
+        # Deliberately unset: the suite must pass with no credentials, no model
+        # server and no network. If a test ever starts needing one of those,
+        # this is where it breaks.
+        env:
+          ANTHROPIC_API_KEY: ""
+          ANTHROPIC_AUTH_TOKEN: ""
+          STOIC_PROVIDER: ""
+          STOIC_MODEL: ""
+        run: python -m pytest -q
+
+  offline-install:
+    # The free path must not need a model vendor's SDK installed at all.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install without the anthropic extra
+        run: python -m pip install --upgrade pip && python -m pip install -e .
+      - name: The local backend must build with no vendor SDK present
+        run: |
+          python - <<'PY'
+          import sys
+          from stoic.providers import build_provider
+          from stoic.config import load_settings
+          settings = load_settings()
+          assert settings.provider == "local", settings.provider
+          provider = build_provider(settings)
+          assert type(provider).__name__ == "OpenAICompatibleProvider"
+          assert "anthropic" not in sys.modules, "the free path must not import the vendor SDK"
+          print("ok:", type(provider).__name__, "with no anthropic package installed")
+          PY

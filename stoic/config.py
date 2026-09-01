@@ -9,6 +9,17 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_CORPUS_PATH = REPO_ROOT / "data" / "corpus.sqlite3"
 
+# Provider identifiers. "local" is the friendly name for anything speaking the
+# OpenAI chat-completions dialect: Ollama, LM Studio, llama.cpp's server, and
+# hosted services like OpenRouter or Groq all expose the same shape.
+ANTHROPIC = "anthropic"
+LOCAL = "local"
+_LOCAL_ALIASES = {"local", "ollama", "openai", "openai-compatible", "lmstudio", "llamacpp"}
+
+DEFAULT_LOCAL_BASE_URL = "http://localhost:11434/v1"
+DEFAULT_LOCAL_MODEL = "llama3.1:8b"
+DEFAULT_ANTHROPIC_MODEL = "claude-opus-5"
+
 
 def _load_dotenv() -> None:
     """Populate os.environ from a local .env file, without overriding real env vars."""
@@ -29,33 +40,92 @@ def _load_dotenv() -> None:
 @dataclass(frozen=True)
 class Settings:
     corpus_path: Path
+
+    # Which backend answers, and how to reach it.
+    provider: str
     model: str
+    base_url: str
     api_key: str | None
+    request_timeout: int
+
     host: str
     port: int
 
     # Retrieval tuning.
     passages_per_query: int
     council_passages_per_voice: int
-
-    # A turn whose best passage scores below this is treated as "the surviving
-    # texts do not speak to this", rather than answered from general knowledge.
-    # FTS5 bm25() returns negative numbers where more-negative is a better match,
-    # so this is expressed as a floor on the negated score.
     relevance_floor: float
+
+    # How many times a failed answer is sent back with its faults named before
+    # it is withheld. Smaller models need more chances; the verifier is what
+    # makes those chances safe.
+    repair_attempts: int
+
+    # Council voices generated at once. A local model served by one process
+    # gains nothing from parallelism and may thrash, so it speaks in turn.
+    max_parallel_voices: int
+
+    @property
+    def is_local(self) -> bool:
+        return self.provider == LOCAL
+
+    @property
+    def backend_label(self) -> str:
+        """What to show a user who asks what is answering them."""
+        if self.provider == ANTHROPIC:
+            return self.model
+        host = self.base_url.split("//")[-1].split("/")[0]
+        return f"{self.model} · {host}"
+
+
+def _resolve_provider() -> str:
+    """Pick the backend: an explicit choice, else whatever is configured."""
+    raw = (os.environ.get("STOIC_PROVIDER") or "").strip().lower()
+    if raw:
+        if raw in _LOCAL_ALIASES:
+            return LOCAL
+        if raw == ANTHROPIC:
+            return ANTHROPIC
+        raise ValueError(
+            f"Unknown STOIC_PROVIDER {raw!r}. Use 'local' (Ollama, LM Studio, or any "
+            "OpenAI-compatible endpoint) or 'anthropic'."
+        )
+    # No explicit choice: an Anthropic key means they meant Anthropic.
+    if os.environ.get("ANTHROPIC_API_KEY") or os.environ.get("ANTHROPIC_AUTH_TOKEN"):
+        return ANTHROPIC
+    return LOCAL
+
+
+def _int_env(name: str, default: int) -> int:
+    try:
+        return int(os.environ[name])
+    except (KeyError, ValueError):
+        return default
 
 
 def load_settings() -> Settings:
     _load_dotenv()
+    provider = _resolve_provider()
+    local = provider == LOCAL
+
     return Settings(
         corpus_path=Path(
             os.environ.get("STOIC_CORPUS_PATH", str(DEFAULT_CORPUS_PATH))
         ).expanduser(),
-        model=os.environ.get("STOIC_MODEL", "claude-opus-5"),
-        api_key=os.environ.get("ANTHROPIC_API_KEY"),
+        provider=provider,
+        model=os.environ.get(
+            "STOIC_MODEL", DEFAULT_LOCAL_MODEL if local else DEFAULT_ANTHROPIC_MODEL
+        ),
+        base_url=os.environ.get("STOIC_BASE_URL", DEFAULT_LOCAL_BASE_URL).rstrip("/"),
+        api_key=os.environ.get("STOIC_API_KEY") or os.environ.get("ANTHROPIC_API_KEY"),
+        # Local models on modest hardware are slow; a council turn should not
+        # time out halfway through.
+        request_timeout=_int_env("STOIC_TIMEOUT", 300 if local else 120),
         host=os.environ.get("STOIC_HOST", "127.0.0.1"),
-        port=int(os.environ.get("STOIC_PORT", "8000")),
-        passages_per_query=int(os.environ.get("STOIC_PASSAGES", "14")),
-        council_passages_per_voice=int(os.environ.get("STOIC_COUNCIL_PASSAGES", "8")),
+        port=_int_env("STOIC_PORT", 8000),
+        passages_per_query=_int_env("STOIC_PASSAGES", 14 if not local else 8),
+        council_passages_per_voice=_int_env("STOIC_COUNCIL_PASSAGES", 8 if not local else 5),
         relevance_floor=float(os.environ.get("STOIC_RELEVANCE_FLOOR", "0.35")),
+        repair_attempts=_int_env("STOIC_REPAIR_ATTEMPTS", 2 if local else 1),
+        max_parallel_voices=_int_env("STOIC_PARALLEL_VOICES", 1 if local else 3),
     )

@@ -23,6 +23,18 @@ from stoic.textutil import normalize_for_match
 # The model cites a passage by its exact corpus id: [[meditations:4.7]].
 MARKER_RE = re.compile(r"\[\[([a-z_]+:[0-9]+(?:\.[0-9]+)*(?:/[0-9]+)?)\]\]")
 
+# Near misses, for normalisation before validation. Smaller models reliably get
+# the *reference* right and the *syntax* slightly wrong - single brackets, a
+# stray space, or the printed label instead of the id. Parsing leniently costs
+# nothing, because the id it produces is still checked against the passages
+# actually supplied: normalisation can only ever turn a marker into a
+# candidate, never into permission.
+LOOSE_ID_RE = re.compile(
+    r"\[\[?\s*([a-z_]+)\s*:\s*([0-9]+(?:\.[0-9]+)*(?:/[0-9]+)?)\s*\]?\]",
+    re.IGNORECASE,
+)
+LOOSE_LABEL_RE = re.compile(r"\[\[?\s*([A-Z][A-Za-z.' ]{2,30}?)\s+([0-9]+(?:\.[0-9]+)*)\s*\]?\]")
+
 # Quotation spans. Only quotes of real length are checked, so that scare quotes
 # and single borrowed words do not trip the verifier.
 QUOTE_RE = re.compile(r"[\"“]([^\"“”]{12,600})[\"”]")
@@ -74,6 +86,30 @@ class ValidationResult:
         return "\n".join(lines)
 
 
+def normalize_markers(text: str, allowed: dict[str, Passage]) -> str:
+    """Rewrite near-miss citation syntax into canonical markers.
+
+    Only rewrites when the result names a passage that was actually supplied
+    this turn, so this loosens parsing without loosening the guarantee.
+    """
+    if not allowed:
+        return text
+
+    by_label = {p.reference.lower(): pid for pid, p in allowed.items()}
+
+    def from_id(match: re.Match) -> str:
+        candidate = f"{match.group(1).lower()}:{match.group(2)}"
+        return f"[[{candidate}]]" if candidate in allowed else match.group(0)
+
+    def from_label(match: re.Match) -> str:
+        label = f"{match.group(1).strip()} {match.group(2)}".lower()
+        pid = by_label.get(label)
+        return f"[[{pid}]]" if pid else match.group(0)
+
+    text = LOOSE_ID_RE.sub(from_id, text)
+    return LOOSE_LABEL_RE.sub(from_label, text)
+
+
 def extract_markers(text: str) -> list[str]:
     """Every passage id cited in `text`, in order of first appearance."""
     seen: list[str] = []
@@ -116,13 +152,16 @@ def validate(
     `corpus_has` optionally lists ids that exist in the corpus but were not
     retrieved, which produces a more useful repair message.
     """
+    text = normalize_markers(text, allowed)
     result = ValidationResult()
     markers = extract_markers(text)
     result.cited_ids = [m for m in markers if m in allowed]
+    seen_bad: set[str] = set()
 
     for pid in markers:
         if pid in allowed:
             continue
+        seen_bad.add(pid)
         if corpus_has is not None and pid in corpus_has:
             result.violations.append(
                 Violation(
@@ -146,6 +185,32 @@ def validate(
                     ),
                 )
             )
+
+    # Citation-shaped text that survived normalisation names a passage that was
+    # not supplied. Left unflagged it would simply vanish from the rendered
+    # answer, turning a bad citation into an invisible one - so it is reported
+    # as the failed citation it is. Only the unambiguous `work:locus` shape is
+    # treated this way; nothing in ordinary prose looks like that.
+    for match in LOOSE_ID_RE.finditer(text):
+        candidate = f"{match.group(1).lower()}:{match.group(2)}"
+        if candidate in allowed or candidate in seen_bad:
+            continue
+        seen_bad.add(candidate)
+        result.violations.append(
+            Violation(
+                kind=(
+                    "uncontexted_citation"
+                    if corpus_has is not None and candidate in corpus_has
+                    else "fabricated_citation"
+                ),
+                severity=HARD,
+                detail=(
+                    f"You wrote {match.group(0)}, which does not name a passage from "
+                    "this turn's SOURCES block. Cite only what you were given, using "
+                    "the exact [[work:locus]] form."
+                ),
+            )
+        )
 
     # Quotations must appear verbatim in some passage the model was given.
     haystacks = {pid: normalize_for_match(p.text) for pid, p in allowed.items()}

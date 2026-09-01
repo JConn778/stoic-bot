@@ -252,6 +252,34 @@ body {
   font-size: 13px;
 }
 
+.closed-note {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin: 6px 0 18px;
+  padding-top: 16px;
+  border-top: 1px solid var(--rule);
+  color: var(--ink-faint);
+  font-family: ui-sans-serif, system-ui, sans-serif;
+  font-size: 13.5px;
+}
+
+.restart {
+  padding: 7px 14px;
+  border: 1px solid var(--rule);
+  border-radius: 999px;
+  background: var(--panel);
+  color: var(--ink-soft);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.restart:hover { border-color: var(--accent); color: var(--accent); }
+
+#input:disabled { opacity: 0.55; cursor: not-allowed; }
+
 .status {
   color: var(--ink-faint);
   font-family: ui-sans-serif, system-ui, sans-serif;

@@ -11,18 +11,13 @@ import concurrent.futures
 from dataclasses import dataclass, field
 from typing import Callable, Iterable, Sequence
 
-import httpx
-
 from stoic import citations, prompts, retrieval
 from stoic.citations import ValidationResult
 from stoic.config import Settings
 from stoic.corpus import CorpusStore, Passage
 from stoic.personas import all_personas
+from stoic.providers import Provider, ProviderError, build_provider
 from stoic.retrieval import Retrieval
-
-MAX_TOKENS = 8000
-REPAIR_ATTEMPTS = 1
-OLLAMA_API_BASE = "http://localhost:11434/v1"
 
 
 @dataclass
@@ -38,6 +33,9 @@ class Answer:
     text: str
     citations: list[dict] = field(default_factory=list)
     grounded: bool = True
+    # The conversation is finished — either the work is done, or the texts have
+    # nothing further and repeating that in softer words would be padding.
+    closed: bool = False
     notes: list[str] = field(default_factory=list)
 
     def as_dict(self) -> dict:
@@ -47,6 +45,7 @@ class Answer:
             "text": self.text,
             "citations": self.citations,
             "grounded": self.grounded,
+            "closed": self.closed,
             "notes": self.notes,
         }
 
@@ -56,10 +55,16 @@ class CouncilResult:
     voices: list[Answer]
     synthesis: Answer | None = None
 
+    @property
+    def closed(self) -> bool:
+        """Only the moderator can close the room."""
+        return bool(self.synthesis and self.synthesis.closed)
+
     def as_dict(self) -> dict:
         return {
             "voices": [v.as_dict() for v in self.voices],
             "synthesis": self.synthesis.as_dict() if self.synthesis else None,
+            "closed": self.closed,
         }
 
 
@@ -68,51 +73,25 @@ class StoicEngine:
         self,
         store: CorpusStore,
         settings: Settings,
+        provider: Provider | None = None,
+        client=None,
     ):
         self.store = store
         self.settings = settings
-        self.client = httpx.Client(base_url=OLLAMA_API_BASE, timeout=300.0)
+        if provider is not None:
+            self.provider = provider
+        elif client is not None:
+            # A raw Anthropic client, as tests and older callers supply.
+            from stoic.providers.anthropic_backend import AnthropicProvider
+
+            self.provider = AnthropicProvider(settings, client=client)
+        else:
+            self.provider = build_provider(settings)
 
     # ----------------------------------------------------------- model calls
 
-    def _complete(
-        self,
-        system: str,
-        messages: list[dict],
-        *,
-        effort: str = "high",
-    ) -> str:
-        """One verified-later completion. Returns the assistant's text."""
-        # Prepare messages with system prompt prepended
-        all_messages = [
-            {"role": "user", "content": system + "\n\n[Instructions above. User message below.]\n\n"}
-        ]
-        for msg in messages[:-1]:
-            all_messages.append(msg)
-        # Append the last user message
-        if messages:
-            all_messages.append(messages[-1])
-        
-        try:
-            response = self.client.post(
-                "/chat/completions",
-                json={
-                    "model": self.settings.model,
-                    "messages": all_messages,
-                    "max_tokens": MAX_TOKENS,
-                    "temperature": 0.7,
-                },
-            )
-            response.raise_for_status()
-            data = response.json()
-            return data["choices"][0]["message"]["content"].strip()
-        except httpx.RequestError as e:
-            raise RuntimeError(
-                f"Failed to connect to Ollama at {OLLAMA_API_BASE}. "
-                f"Is Ollama running? Error: {e}"
-            )
-        except (KeyError, ValueError) as e:
-            raise RuntimeError(f"Unexpected response from Ollama: {e}")
+    def _complete(self, system: str, messages: list[dict], *, effort: str = "high") -> str:
+        return self.provider.complete(system, messages, effort=effort)
 
     # ------------------------------------------------------------ generation
 
@@ -135,6 +114,7 @@ class StoicEngine:
         speaker: str,
         speaker_id: str,
         effort: str = "high",
+        may_close: bool = False,
     ) -> Answer:
         """Generate, verify against the corpus, and repair once if needed."""
         messages: list[dict] = [
@@ -143,8 +123,27 @@ class StoicEngine:
         messages.append({"role": "user", "content": user_content})
 
         last_result: ValidationResult | None = None
-        for attempt in range(REPAIR_ATTEMPTS + 1):
-            raw = self._complete(system, messages, effort=effort)
+        raw = ""
+        attempts = max(0, self.settings.repair_attempts)
+        for attempt in range(attempts + 1):
+            try:
+                raw = self._complete(system, messages, effort=effort)
+            except ProviderError as exc:
+                return Answer(
+                    speaker=speaker,
+                    speaker_id=speaker_id,
+                    text=str(exc),
+                    grounded=False,
+                    notes=["The model backend could not be reached."],
+                )
+            # A closing sentinel is stripped either way; only counsel and the
+            # moderator may actually end things, so one philosopher cannot walk
+            # out of the room on everyone else's behalf.
+            closed = may_close and prompts.CLOSE_SENTINEL in raw
+            raw = raw.replace(prompts.CLOSE_SENTINEL, "").strip()
+
+            # Normalise once, so validation and rendering see identical text.
+            raw = citations.normalize_markers(raw, allowed)
             result = citations.validate(
                 raw,
                 allowed,
@@ -159,9 +158,10 @@ class StoicEngine:
                     text=rendered.text,
                     citations=rendered.citations,
                     grounded=True,
+                    closed=closed,
                     notes=[v.detail for v in result.violations],
                 )
-            if attempt < REPAIR_ATTEMPTS:
+            if attempt < attempts:
                 messages.append({"role": "assistant", "content": raw})
                 messages.append({"role": "user", "content": result.repair_instructions()})
 
@@ -182,11 +182,23 @@ class StoicEngine:
             self.store, question, limit=self.settings.passages_per_query
         )
         if not found.hits:
+            # Saying "I can't ground that" a second time, in softer words, would
+            # be padding. If this wall has already been hit in this
+            # conversation, say so once more and leave.
+            already_said = any(
+                turn.role == "assistant" and prompts.NO_MATERIAL_FRAGMENT in turn.content
+                for turn in history
+            )
             return Answer(
                 speaker="Stoic counsel",
                 speaker_id="counsel",
-                text=prompts.NO_MATERIAL_MESSAGE,
+                text=(
+                    prompts.NO_MATERIAL_CLOSING
+                    if already_said
+                    else prompts.NO_MATERIAL_MESSAGE
+                ),
                 grounded=True,
+                closed=already_said,
                 notes=["No passage in the corpus matched this question."],
             )
 
@@ -201,6 +213,7 @@ class StoicEngine:
             allowed=found.passages,
             speaker="Stoic counsel",
             speaker_id="counsel",
+            may_close=True,
         )
 
     def council(
@@ -263,7 +276,8 @@ class StoicEngine:
         # then re-ordered into the room's stable speaking order.
         order = list(per_persona)
         voices: list[Answer] = []
-        with concurrent.futures.ThreadPoolExecutor(max_workers=len(order)) as pool:
+        workers = max(1, min(len(order), self.settings.max_parallel_voices))
+        with concurrent.futures.ThreadPoolExecutor(max_workers=workers) as pool:
             futures = {pool.submit(speak, pid): pid for pid in order}
             done: dict[str, Answer] = {}
             for future in concurrent.futures.as_completed(futures):
@@ -312,4 +326,5 @@ class StoicEngine:
             speaker="The room",
             speaker_id="synthesis",
             effort="low",
+            may_close=True,
         )

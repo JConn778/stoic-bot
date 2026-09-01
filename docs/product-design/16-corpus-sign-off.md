@@ -51,6 +51,12 @@ read the report. Passing looks like:
 recover an edition's numbering fails loudly by design rather than guessing.
 
 ### 2. Spot-check the numbering — the part only you can do
+
+`make sample` refuses to run against anything that was not built by
+`make setup`. A real build records `source: en.wikisource.org`; test and demo
+corpora do not, and their URLs carry a `/SYNTHETIC/` marker. If you see
+**NOT A REAL CORPUS**, the passages are placeholders — comparing them to a
+printed edition would show mismatches that mean nothing.
 ```bash
 make sample
 ```
@@ -75,7 +81,8 @@ Use `make sample SEED=n` for a different set, or the same seed to reproduce one.
 | Date | |
 | Signed by | |
 | Corpus built at (from `make verify`) | |
-| `make verify` result | ☐ all 13 checks passed ☐ failures (list below) |
+| Provenance line from `make verify` | ☐ `✓ provenance  built from en.wikisource.org` |
+| `make verify` result | ☐ all 14 checks passed ☐ failures (list below) |
 | Passages spot-checked | ___ across ___ works |
 | Numbering correct in every checked passage | ☐ yes ☐ no |
 

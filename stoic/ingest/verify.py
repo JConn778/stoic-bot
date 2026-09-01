@@ -21,6 +21,12 @@ from stoic.corpus import CorpusStore
 RETRIEVAL_PROBES = ("anger", "death", "fortune", "opinion", "time")
 MIN_PASSAGE_CHARS = 40
 
+# A real build records where the text came from. Test and demo corpora do not,
+# and their URLs are obviously synthetic. Signing off a corpus that was never
+# built from the source texts would certify nothing, so provenance is checked
+# before anything else.
+EXPECTED_SOURCE = "en.wikisource.org"
+
 
 @dataclass
 class Check:
@@ -62,6 +68,29 @@ def _loci_by_work(store: CorpusStore) -> dict[str, set[str]]:
     for row in rows:
         grouped.setdefault(row["work_id"], set()).add(row["locus"])
     return grouped
+
+
+def check_provenance(store: CorpusStore) -> Check:
+    """Was this corpus actually built from the source texts?"""
+    source = store.get_meta("source")
+    rows = store.query("SELECT source_url FROM passages LIMIT 40")
+    synthetic = [r["source_url"] for r in rows if "/SYNTHETIC/" in r["source_url"] or "FIXTURE" in r["source_url"]]
+
+    if synthetic:
+        return Check(
+            "provenance",
+            False,
+            f"{len(synthetic)} of {len(rows)} sampled passages carry placeholder "
+            "source URLs. This is test or demo data, not a built corpus",
+        )
+    if source != EXPECTED_SOURCE:
+        return Check(
+            "provenance",
+            False,
+            f"corpus records source {source!r}, expected {EXPECTED_SOURCE!r}. "
+            "It was not produced by `make setup`",
+        )
+    return Check("provenance", True, f"built from {source}")
 
 
 def check_search_index(store: CorpusStore, sample_size: int = 25) -> Check:
@@ -256,6 +285,7 @@ def check_expected_size(store: CorpusStore) -> list[Check]:
 def run_checks(store: CorpusStore) -> list[Check]:
     """Every check, in the order they are worth reading."""
     checks: list[Check] = []
+    checks.append(check_provenance(store))
     checks.extend(check_expected_size(store))
     checks.append(check_search_index(store))
     checks.append(check_retrieval(store))

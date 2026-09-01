@@ -120,6 +120,9 @@ that.
 make sample          # a spread of passages, each beside the page it came from
 ```
 
+`make sample` refuses to run against a corpus that was not built by
+`make setup`, so fixture data can never be mistaken for the real thing.
+
 Open a couple of the links and confirm the text sits at the reference shown.
 Ten minutes, once. Record it in
 [`docs/product-design/16-corpus-sign-off.md`](docs/product-design/16-corpus-sign-off.md).

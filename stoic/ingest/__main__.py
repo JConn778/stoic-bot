@@ -12,7 +12,7 @@ from stoic import catalog
 from stoic.config import REPO_ROOT, load_settings
 from stoic.corpus import CorpusStore, CorpusUnavailable
 from stoic.ingest.build import build_corpus
-from stoic.ingest.verify import run_checks
+from stoic.ingest.verify import check_provenance, run_checks
 
 CACHE_DIR = REPO_ROOT / "data" / "cache"
 
@@ -116,6 +116,20 @@ def cmd_sample(args: argparse.Namespace) -> int:
     except CorpusUnavailable as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 1
+
+    # Refuse to present fixture data for sign-off. Checking placeholder text
+    # against a real edition would certify nothing, and the mismatch would look
+    # like a parser bug.
+    provenance = check_provenance(store)
+    if not provenance.ok:
+        print("!" * 78)
+        print("NOT A REAL CORPUS — DO NOT SIGN OFF ON THIS")
+        print("!" * 78)
+        print(f"\n  {provenance.detail}.\n")
+        print("  These passages are placeholders. Comparing them to the printed")
+        print("  editions will show mismatches that mean nothing.\n")
+        print("  Build the real corpus first:  make setup\n")
+        return 2
 
     rng = random.Random(args.seed)
     per_work = max(1, args.count // max(1, len(catalog.WORKS)))

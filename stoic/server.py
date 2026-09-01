@@ -6,10 +6,30 @@ import json
 import queue
 import threading
 
-from fastapi import FastAPI, HTTPException
-from fastapi.responses import FileResponse, StreamingResponse
-from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel, Field
+try:
+    from fastapi import FastAPI, HTTPException
+    from fastapi.responses import FileResponse, StreamingResponse
+    from fastapi.staticfiles import StaticFiles
+    from pydantic import BaseModel, Field
+except ModuleNotFoundError as exc:  # pragma: no cover - a setup path, not logic
+    # Only the web interface needs these. The corpus, the terminal client and
+    # `stoic check` are pure standard library, so someone can get all the way
+    # to a working, verified model and only meet this at `make serve` — where
+    # a bare ModuleNotFoundError reads as a broken project rather than a
+    # missing optional dependency.
+    import sys
+
+    sys.exit(
+        f"\nThe web interface needs a package that is not installed ({exc.name}).\n"
+        "Everything else — the corpus, `stoic ask`, `stoic check` — works without it.\n\n"
+        "Install into a throwaway virtual environment, which touches nothing else\n"
+        "on your system and can be deleted afterwards:\n\n"
+        "    python3 -m venv .venv\n"
+        "    source .venv/bin/activate\n"
+        '    pip install fastapi "uvicorn[standard]"\n'
+        "    make serve\n\n"
+        "To undo it entirely: deactivate, then  rm -rf .venv\n"
+    )
 
 from stoic import catalog, challenges
 from stoic.config import REPO_ROOT, load_settings

@@ -4,10 +4,13 @@
   --panel: #fffdf9;
   --ink: #23211d;
   --ink-soft: #5d574d;
-  --ink-faint: #8b8478;
+  --ink-faint: #756f65;   /* 4.53:1 on --bg, 4.90:1 on --panel */
   --rule: #e2ddd2;
   --accent: #7a5c38;
   --accent-soft: #efe7da;
+  --focus: #7a5c38;
+  --on-accent: #ffffff;   /* 6.15:1 on --accent */
+  --control-border: #9c8b66;   /* 3.03:1 on --bg, 3.28:1 on --panel (WCAG 1.4.11) */
   --warn-bg: #fdf3e3;
   --warn-ink: #7a5320;
   --radius: 10px;
@@ -20,10 +23,13 @@
     --panel: #1f1e1b;
     --ink: #e9e5dd;
     --ink-soft: #b3aaa0;
-    --ink-faint: #857d72;
+    --ink-faint: #8d857a;   /* 4.97:1 on --bg, 4.58:1 on --panel */
     --rule: #333029;
     --accent: #c9a875;
     --accent-soft: #2b2620;
+    --focus: #c9a875;
+    --on-accent: #171614;   /* 8.04:1 on --accent */
+    --control-border: #6f6859;   /* 3.27:1 on --bg, 3.02:1 on --panel */
     --warn-bg: #2b2419;
     --warn-ink: #d9b981;
   }
@@ -31,8 +37,37 @@
 
 * { box-sizing: border-box; }
 
+/* Every control had relied on the user-agent ring, several over custom
+   backgrounds. One token-driven indicator, measured at >=3:1 on both grounds. */
+:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+  border-radius: 3px;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px; height: 1px;
+  margin: -1px; padding: 0; border: 0;
+  clip-path: inset(50%);
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
 body {
   margin: 0;
+  /* A single long token — a URL, a transliteration — otherwise pushes the
+     whole page wider than the viewport at narrow widths. */
+  overflow-wrap: break-word;
   background: var(--bg);
   color: var(--ink);
   font: 16px/1.6 ui-serif, Georgia, "Iowan Old Style", Palatino, serif;
@@ -74,34 +109,62 @@ body {
   font-family: ui-sans-serif, system-ui, sans-serif;
 }
 
-.modes { display: flex; gap: 6px; }
+.modes {
+  display: flex;
+  gap: 6px;
+  border: 0;
+  padding: 0;
+  margin: 0;
+  min-inline-size: 0;   /* fieldset defaults to min-content; this lets it shrink */
+}
 
-.mode {
+.mode { cursor: pointer; }
+
+/* Kept in the accessibility tree and focusable; only the paint is replaced. */
+.mode input {
+  position: absolute;
+  width: 1px; height: 1px;
+  opacity: 0;
+  margin: 0;
+}
+
+.mode-box {
   display: flex;
   flex-direction: column;
   gap: 1px;
   padding: 7px 13px;
-  border: 1px solid var(--rule);
+  border: 1px solid var(--control-border);
   border-radius: var(--radius);
   background: transparent;
   color: var(--ink-soft);
-  cursor: pointer;
   text-align: left;
   font-family: ui-sans-serif, system-ui, sans-serif;
 }
 
-.mode:hover { border-color: var(--accent); }
+.mode:hover .mode-box { border-color: var(--accent); }
 
-.mode.is-active {
+.mode input:checked + .mode-box {
   background: var(--accent-soft);
   border-color: var(--accent);
   color: var(--ink);
 }
 
+.mode input:focus-visible + .mode-box {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
 .mode-name { font-size: 14px; font-weight: 600; }
-.mode-hint { font-size: 11.5px; color: var(--ink-faint); }
+.mode-hint { font-size: 11.5px; color: var(--ink-soft); }   /* 5.83:1 on the checked box, 6.51:1 unchecked */
 
 /* ------------------------------------------------------------------ thread */
+
+main.main {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
 
 .thread { flex: 1; padding: 26px 0 10px; }
 
@@ -133,12 +196,12 @@ body {
 
 .starter {
   flex: 0 0 auto;
-  max-width: 34ch;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  /* Previously truncated with an ellipsis, so a sighted user could not read
+     the question they were about to ask. The rail already scrolls, so the
+     chips can simply be as wide as their text. */
+  max-width: 46ch;
   padding: 8px 13px;
-  border: 1px solid var(--rule);
+  border: 1px solid var(--control-border);
   border-radius: 999px;
   background: var(--panel);
   color: var(--ink-soft);
@@ -153,7 +216,7 @@ body {
   flex: 0 0 auto;
   width: 30px;
   height: 30px;
-  border: 1px solid var(--rule);
+  border: 1px solid var(--control-border);
   border-radius: 999px;
   background: var(--panel);
   color: var(--ink-faint);
@@ -174,7 +237,7 @@ body {
   max-width: 46ch;
 }
 
-.turn.user p { margin: 0; }
+.turn.user p { margin: 0; overflow-wrap: anywhere; }
 
 .speaker {
   font-family: ui-sans-serif, system-ui, sans-serif;
@@ -195,7 +258,7 @@ body {
 
 .turn.synthesis .speaker { font-style: normal; }
 
-.body p { margin: 0 0 12px; }
+.body p { margin: 0 0 12px; overflow-wrap: anywhere; }
 .body p:last-child { margin-bottom: 0; }
 
 /* --------------------------------------------------------------- citations */
@@ -267,7 +330,7 @@ body {
 
 .restart {
   padding: 7px 14px;
-  border: 1px solid var(--rule);
+  border: 1px solid var(--control-border);
   border-radius: 999px;
   background: var(--panel);
   color: var(--ink-soft);
@@ -280,8 +343,36 @@ body {
 
 #input:disabled { opacity: 0.55; cursor: not-allowed; }
 
+.status-region:empty { display: none; }
+
+.status-region {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 6px 0 4px;
+  color: var(--ink-soft);
+  font-family: ui-sans-serif, system-ui, sans-serif;
+  font-size: 13.5px;
+}
+
+.status-elapsed { color: var(--ink-faint); font-variant-numeric: tabular-nums; }
+
+.cancel {
+  padding: 5px 12px;
+  border: 1px solid var(--control-border);
+  border-radius: 999px;
+  background: var(--panel);
+  color: var(--ink-soft);
+  font: inherit;
+  font-size: 12.5px;
+  cursor: pointer;
+}
+
+.cancel:hover { border-color: var(--accent); color: var(--accent); }
+
 .status {
-  color: var(--ink-faint);
+  color: var(--ink-soft);
   font-family: ui-sans-serif, system-ui, sans-serif;
   font-size: 13.5px;
   padding: 4px 0 12px;
@@ -309,7 +400,7 @@ body {
   flex: 1;
   resize: none;
   padding: 12px 14px;
-  border: 1px solid var(--rule);
+  border: 1px solid var(--control-border);
   border-radius: var(--radius);
   background: var(--panel);
   color: var(--ink);
@@ -325,7 +416,7 @@ body {
   border: 0;
   border-radius: var(--radius);
   background: var(--accent);
-  color: #fff;
+  color: var(--on-accent);
   font-family: ui-sans-serif, system-ui, sans-serif;
   font-size: 14px;
   font-weight: 600;
@@ -346,17 +437,26 @@ body {
 
 /* ------------------------------------------------------------------ drawer */
 
-.drawer {
+/* Native <dialog>. Focus containment, inert background, Escape-to-close and
+   focus restoration are provided by the platform rather than scripted. */
+dialog.drawer {
   position: fixed;
-  top: 0; right: 0; bottom: 0;
+  inset: 0 0 0 auto;
   width: min(460px, 92vw);
-  background: var(--panel);
-  border-left: 1px solid var(--rule);
+  max-width: none;
+  max-height: 100dvh;
+  height: 100dvh;
+  margin: 0;
   padding: 22px 26px 30px;
+  border: 0;
+  border-left: 1px solid var(--rule);
+  background: var(--panel);
+  color: var(--ink);
   overflow-y: auto;
-  z-index: 20;
-  box-shadow: -18px 0 44px rgba(0,0,0,0.13);
+  box-shadow: -18px 0 44px rgba(0, 0, 0, 0.16);
 }
+
+dialog.drawer::backdrop { background: rgba(0, 0, 0, 0.32); }
 
 .drawer-close {
   position: absolute;
@@ -368,35 +468,17 @@ body {
   cursor: pointer;
 }
 
-.drawer h2 { margin: 0 0 2px; font-size: 19px; }
+.drawer h2 { margin: 0 0 2px; font-size: 19px; padding-right: 32px; }
+.drawer .attrib { color: var(--ink-faint); font-family: ui-sans-serif, system-ui, sans-serif; font-size: 12.5px; margin-bottom: 16px; }
+.drawer blockquote { overflow-wrap: anywhere; margin: 0 0 18px; padding-left: 15px; border-left: 2px solid var(--accent); color: var(--ink); }
+.drawer .quoted { background: var(--accent-soft); }
+.drawer a { color: var(--accent); font-family: ui-sans-serif, system-ui, sans-serif; font-size: 13.5px; }
 
-.drawer .attrib {
-  color: var(--ink-faint);
+.drawer-note {
+  margin: 0 0 14px;
   font-family: ui-sans-serif, system-ui, sans-serif;
   font-size: 12.5px;
-  margin-bottom: 16px;
-}
-
-.drawer blockquote {
-  margin: 0 0 18px;
-  padding-left: 15px;
-  border-left: 2px solid var(--accent);
-  color: var(--ink);
-}
-
-.drawer .quoted { background: var(--accent-soft); }
-
-.drawer a {
-  color: var(--accent);
-  font-family: ui-sans-serif, system-ui, sans-serif;
-  font-size: 13.5px;
-}
-
-.scrim {
-  position: fixed;
-  inset: 0;
-  background: rgba(0,0,0,0.28);
-  z-index: 19;
+  color: var(--ink-faint);
 }
 
 @media (max-width: 620px) {

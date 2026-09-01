@@ -1,15 +1,19 @@
+"use strict";
+
 const thread = document.getElementById("thread");
 const form = document.getElementById("composer");
 const input = document.getElementById("input");
 const sendButton = document.getElementById("send");
 const drawer = document.getElementById("drawer");
 const drawerBody = document.getElementById("drawer-body");
-const scrim = document.getElementById("scrim");
+const statusRegion = document.getElementById("status-region");
 
-let mode = "counsel";
 let history = [];
 let busy = false;
 let closed = false;
+let inFlight = null;      // AbortController for the current request
+let elapsedTimer = null;
+let statusGeneration = 0;
 
 // Citations are keyed by turn so that [1] in one answer never resolves to
 // another answer's first source.
@@ -33,40 +37,19 @@ function inlineEmphasis(html) {
     .replace(/(^|[\s(])\*(\S[^*\n]*?)\*(?=[\s.,;:!?)]|$)/g, "$1<em>$2</em>");
 }
 
-function renderBody(text, turnId) {
-  return text
-    .split(/\n\s*\n/)
-    .filter((p) => p.trim())
-    .map((paragraph) => {
-      const safe = inlineEmphasis(
-        escapeHtml(paragraph.trim()).replace(
-          /\[(\d+)\]/g,
-          (_, n) =>
-            `<button class="cite" data-turn="${turnId}" data-n="${n}" ` +
-            `title="Show the passage">${n}</button>`
-        )
-      );
-      return `<p>${safe}</p>`;
-    })
-    .join("");
+function currentMode() {
+  const picked = document.querySelector('input[name="mode"]:checked');
+  return picked ? picked.value : "counsel";
 }
 
 function scrollToEnd() {
   window.scrollTo({ top: document.body.scrollHeight, behavior: "smooth" });
 }
 
-function clearOpening() {
-  // Only the empty-state invitation goes; the starter rail below the composer
-  // is deliberately permanent.
-  const opening = thread.querySelector(".opening");
-  if (opening) opening.remove();
-}
-
 /* ------------------------------------------------------------- starters */
 
 // Openings that map onto themes the corpus actually covers well. They stay
-// available for the whole conversation, not just the empty state — picking the
-// next thread to pull is often the hardest part of thinking something through.
+// available for the whole conversation, not just the empty state.
 const STARTER_POOL = [
   "My co-founder took credit for my work in front of the board.",
   "I keep postponing a conversation I know I need to have.",
@@ -92,11 +75,39 @@ function renderStarters() {
     picks.push(STARTER_POOL[(starterOffset + i) % STARTER_POOL.length]);
   }
   rail.innerHTML = picks
-    .map((text) => `<button class="starter">${escapeHtml(text)}</button>`)
+    .map((text) => `<button type="button" class="starter">${escapeHtml(text)}</button>`)
     .join("");
 }
 
 /* ------------------------------------------------------------- rendering */
+
+function renderBody(text, turnId, citations) {
+  const byNumber = new Map((citations || []).map((c) => [String(c.n), c]));
+  return text
+    .split(/\n\s*\n/)
+    .filter((p) => p.trim())
+    .map((paragraph) => {
+      const safe = inlineEmphasis(
+        escapeHtml(paragraph.trim()).replace(/\[(\d+)\]/g, (_, n) => {
+          const c = byNumber.get(n);
+          // The visible label is the number; the accessible name must contain
+          // it and also say which passage it opens.
+          const name = c
+            ? `Show passage ${n}: ${c.reference}, ${c.author}`
+            : `Show passage ${n}`;
+          return `<button type="button" class="cite" data-turn="${turnId}" data-n="${n}" ` +
+                 `aria-label="${escapeHtml(name)}">${n}</button>`;
+        })
+      );
+      return `<p>${safe}</p>`;
+    })
+    .join("");
+}
+
+function clearOpening() {
+  const opening = thread.querySelector(".opening");
+  if (opening) opening.remove();
+}
 
 function addUserTurn(text) {
   clearOpening();
@@ -107,18 +118,10 @@ function addUserTurn(text) {
   scrollToEnd();
 }
 
-function addStatus(message) {
-  const el = document.createElement("div");
-  el.className = "status";
-  el.textContent = message;
-  thread.appendChild(el);
-  scrollToEnd();
-  return el;
-}
-
 function addAnswer(payload, kind) {
   const turnId = ++turnCounter;
-  citationsByTurn.set(turnId, payload.citations || []);
+  const citations = payload.citations || [];
+  citationsByTurn.set(turnId, citations);
 
   const el = document.createElement("div");
   el.className = `turn ${kind}`;
@@ -127,20 +130,24 @@ function addAnswer(payload, kind) {
   if (payload.speaker && kind !== "counsel") {
     parts.push(`<div class="speaker">${escapeHtml(payload.speaker)}</div>`);
   }
-  parts.push(`<div class="body">${renderBody(payload.text, turnId)}</div>`);
+  parts.push(`<div class="body">${renderBody(payload.text, turnId, citations)}</div>`);
 
   if (!payload.grounded) {
-    parts.push(
-      `<div class="notice">This answer did not pass citation checking, so it was withheld.</div>`
-    );
+    // Distinguish the two very different reasons an answer is withheld. Saying
+    // "citation checking" when the model server is simply unreachable sends the
+    // reader to debug the wrong thing.
+    const reason =
+      payload.withheld_reason === "backend"
+        ? "The model could not be reached, so there is no answer to check."
+        : "This draft could not be traced back to the passages it was given, so it was withheld.";
+    parts.push(`<div class="notice">${escapeHtml(reason)}</div>`);
   }
 
-  const citations = payload.citations || [];
   if (citations.length) {
     const lines = citations
       .map(
         (c) =>
-          `<button class="source-line" data-turn="${turnId}" data-n="${c.n}">` +
+          `<button type="button" class="source-line" data-turn="${turnId}" data-n="${c.n}">` +
           `[${c.n}] <b>${escapeHtml(c.reference)}</b> — ${escapeHtml(c.author)}, ` +
           `tr. ${escapeHtml(c.translator)} ${c.translation_year}</button>`
       )
@@ -153,12 +160,55 @@ function addAnswer(payload, kind) {
   scrollToEnd();
 
   if (payload.closed) closeConversation();
+  return citations.length;
 }
 
-/* Stoic-bot can end a conversation: when the work is done, or when the texts
-   have nothing further and restating that in softer words would just be
-   padding. Ending it is a real stop, not a prompt to keep typing — but it is
-   always one tap to begin again. */
+// Errors keep the question, so a failure never costs the user their typing.
+function addError(message, question) {
+  const el = document.createElement("div");
+  el.className = "turn";
+  el.innerHTML =
+    `<div class="notice">${escapeHtml(message)}</div>` +
+    (question
+      ? `<div class="sources"><button type="button" class="retry" data-question="${escapeHtml(question)}">Try again</button></div>`
+      : "");
+  thread.appendChild(el);
+  scrollToEnd();
+}
+
+/* --------------------------------------------------------------- status */
+
+function setStatus(message, { cancellable = false, elapsedFrom = null } = {}) {
+  if (!message) {
+    statusRegion.innerHTML = "";
+    return;
+  }
+  statusRegion.innerHTML =
+    `<span class="status-text">${escapeHtml(message)}</span>` +
+    (elapsedFrom ? `<span class="status-elapsed" id="status-elapsed"></span>` : "") +
+    (cancellable ? `<button type="button" class="cancel" id="cancel">Stop</button>` : "");
+}
+
+function startElapsed(from) {
+  stopElapsed();
+  elapsedTimer = setInterval(() => {
+    const el = document.getElementById("status-elapsed");
+    if (!el) return;
+    const seconds = Math.round((Date.now() - from) / 1000);
+    // Only worth showing once a wait is long enough to be worth explaining.
+    el.textContent = seconds >= 5 ? `${seconds}s` : "";
+  }, 1000);
+}
+
+function stopElapsed() {
+  if (elapsedTimer) clearInterval(elapsedTimer);
+  elapsedTimer = null;
+}
+
+/* ---------------------------------------------------------------- ending */
+
+// Stoic-bot can end a conversation: when the work is done, or when the texts
+// have nothing further and restating that in softer words would be padding.
 function closeConversation() {
   if (thread.querySelector(".closed-note")) return;
   closed = true;
@@ -169,10 +219,13 @@ function closeConversation() {
   const note = document.createElement("div");
   note.className = "closed-note";
   note.innerHTML =
-    "<span>Stoic-bot has left the conversation.</span>" +
-    '<button class="restart" id="restart">Start a new one</button>';
+    "<span>Stoic-bot ended the conversation here. The reason is in the last message.</span>" +
+    '<button type="button" class="restart" id="restart">Start a new one</button>';
   thread.appendChild(note);
   scrollToEnd();
+  // Move focus to the only remaining action, so the state is discoverable
+  // without sight and the disabled composer is never a dead end.
+  document.getElementById("restart").focus();
 }
 
 function startOver() {
@@ -186,15 +239,8 @@ function startOver() {
   input.disabled = false;
   sendButton.disabled = false;
   input.placeholder = "What are you working through?";
+  setStatus("");
   input.focus();
-}
-
-function addError(message) {
-  const el = document.createElement("div");
-  el.className = "turn";
-  el.innerHTML = `<div class="notice">${escapeHtml(message)}</div>`;
-  thread.appendChild(el);
-  scrollToEnd();
 }
 
 /* ---------------------------------------------------------------- drawer */
@@ -205,19 +251,22 @@ async function openCitation(turnId, n) {
   if (!citation) return;
 
   drawerBody.innerHTML =
-    `<h2>${escapeHtml(citation.reference)}</h2>` +
+    `<h2 id="drawer-title">${escapeHtml(citation.reference)}</h2>` +
     `<div class="attrib">${escapeHtml(citation.author)} · translated by ` +
     `${escapeHtml(citation.translator)}, ${citation.translation_year} · public domain</div>` +
+    `<p class="drawer-note" id="drawer-note">Loading the surrounding section…</p>` +
     `<blockquote class="quoted">${escapeHtml(citation.text)}</blockquote>` +
-    `<p><a href="${citation.source_url}" target="_blank" rel="noopener">` +
+    `<p><a href="${encodeURI(citation.source_url)}" target="_blank" rel="noopener">` +
     `Open the source text &#8599;</a></p>`;
-  drawer.hidden = false;
-  scrim.hidden = false;
 
-  // Pull the rest of the surrounding section so the quote can be read in place.
+  // showModal() gives focus containment, an inert background, Escape-to-close
+  // and focus restoration without scripting any of them.
+  drawer.showModal();
+
+  const note = () => document.getElementById("drawer-note");
   try {
     const response = await fetch(`/api/context/${encodeURIComponent(citation.id)}`);
-    if (!response.ok) return;
+    if (!response.ok) throw new Error(String(response.status));
     const context = await response.json();
     if (context.text && context.text.length > citation.text.length + 40) {
       const marker = escapeHtml(citation.text);
@@ -225,16 +274,20 @@ async function openCitation(turnId, n) {
         marker,
         `<span class="quoted">${marker}</span>`
       );
-      drawerBody.querySelector("blockquote").outerHTML = `<blockquote>${full}</blockquote>`;
+      const quote = drawerBody.querySelector("blockquote");
+      if (quote) quote.outerHTML = `<blockquote>${full}</blockquote>`;
+      if (note()) note().remove();
+    } else if (note()) {
+      note().remove();
     }
   } catch (_) {
-    /* the excerpt is already shown; context is a bonus */
+    // Previously swallowed: the reader was shown an excerpt with no indication
+    // that the rest had failed to load.
+    if (note()) {
+      note().textContent =
+        "The surrounding section could not be loaded. The cited passage is shown in full below.";
+    }
   }
-}
-
-function closeDrawer() {
-  drawer.hidden = true;
-  scrim.hidden = true;
 }
 
 /* ------------------------------------------------------------------- ask */
@@ -242,23 +295,31 @@ function closeDrawer() {
 async function ask(question) {
   if (busy || closed) return;
   busy = true;
+  const generation = ++statusGeneration;
   sendButton.disabled = true;
   addUserTurn(question);
 
-  const status = addStatus(mode === "council" ? "Convening the room" : "Searching the texts");
+  const mode = currentMode();
+  const started = Date.now();
+  inFlight = new AbortController();
+  setStatus(mode === "council" ? "Convening the room" : "Searching the texts",
+            { cancellable: true, elapsedFrom: started });
+  startElapsed(started);
 
+  let answered = "";
   try {
     const response = await fetch("/api/ask", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ question, mode, history }),
+      signal: inFlight.signal,
     });
     if (!response.ok || !response.body) throw new Error(`server returned ${response.status}`);
 
     const reader = response.body.getReader();
     const decoder = new TextDecoder();
     let buffer = "";
-    let answered = "";
+    let voices = 0;
 
     while (true) {
       const { done, value } = await reader.read();
@@ -273,35 +334,55 @@ async function ask(question) {
 
         const event = JSON.parse(chunk.slice(5).trim());
         if (event.type === "status") {
-          status.textContent = event.message;
+          setStatus(event.message, { cancellable: true, elapsedFrom: started });
         } else if (event.type === "voice") {
-          status.remove();
-          addAnswer(event, event.speaker_id === "counsel" ? "counsel" : "voice");
+          voices += 1;
+          const count = addAnswer(event, event.speaker_id === "counsel" ? "counsel" : "voice");
           answered += `${event.speaker}: ${event.text}\n\n`;
+          // Say what landed, not the whole answer; the thread is no longer a
+          // live region, so this is the announcement.
+          setStatus(
+            mode === "council"
+              ? `${event.speaker} has answered. Waiting for the others…`
+              : `Answer ready${count ? `, ${count} citation${count === 1 ? "" : "s"}` : ""}.`,
+            { cancellable: mode === "council", elapsedFrom: started }
+          );
         } else if (event.type === "synthesis") {
           addAnswer(event, "synthesis");
         } else if (event.type === "error") {
-          status.remove();
-          addError(event.message);
+          addError(event.message, question);
         }
       }
     }
-    status.remove();
-
-    if (answered) {
-      history.push({ role: "user", content: question });
-      history.push({ role: "assistant", content: answered.trim() });
-      history = history.slice(-8);
-    }
+    // Counsel already set "Answer ready…" as each voice landed; only the room
+    // needs a closing line.
+    if (mode === "council" && voices) setStatus("The room has finished.");
+    else if (!voices) setStatus("");
   } catch (error) {
-    status.remove();
-    addError(`Could not reach the server: ${error.message}`);
+    if (error.name === "AbortError") {
+      setStatus("Stopped.");
+      addError("Stopped before an answer was ready.", question);
+    } else {
+      setStatus("");
+      addError(`Could not reach the server: ${error.message}`, question);
+    }
   } finally {
+    stopElapsed();
+    inFlight = null;
     busy = false;
     if (!closed) {
       sendButton.disabled = false;
       input.focus();
     }
+    if (answered) {
+      history.push({ role: "user", content: question });
+      history.push({ role: "assistant", content: answered.trim() });
+      history = history.slice(-8);
+    }
+    // Clear a transient status shortly after the turn settles.
+    setTimeout(() => {
+      if (!busy && generation === statusGeneration) setStatus("");
+    }, 4000);
   }
 }
 
@@ -328,19 +409,20 @@ input.addEventListener("keydown", (event) => {
   }
 });
 
-document.querySelectorAll(".mode").forEach((button) => {
-  button.addEventListener("click", () => {
-    document.querySelectorAll(".mode").forEach((b) => {
-      b.classList.remove("is-active");
-      b.setAttribute("aria-checked", "false");
-    });
-    button.classList.add("is-active");
-    button.setAttribute("aria-checked", "true");
-    mode = button.dataset.mode;
-  });
-});
-
 document.addEventListener("click", (event) => {
+  if (event.target.closest("#cancel")) {
+    if (inFlight) inFlight.abort();
+    return;
+  }
+  if (event.target.closest(".restart")) {
+    startOver();
+    return;
+  }
+  const retry = event.target.closest(".retry");
+  if (retry) {
+    ask(retry.dataset.question);
+    return;
+  }
   const starter = event.target.closest(".starter");
   if (starter) {
     // The rail stays live after Stoic-bot leaves; tapping one begins again
@@ -350,28 +432,20 @@ document.addEventListener("click", (event) => {
     form.requestSubmit();
     return;
   }
-  if (event.target.closest(".restart")) {
-    startOver();
-    return;
-  }
   const cite = event.target.closest(".cite, .source-line");
   if (cite) openCitation(cite.dataset.turn, cite.dataset.n);
 });
 
-document.getElementById("drawer-close").addEventListener("click", closeDrawer);
-scrim.addEventListener("click", closeDrawer);
-document.addEventListener("keydown", (e) => {
-  if (e.key === "Escape") closeDrawer();
-});
-
-/* --------------------------------------------------------------- startup */
-
-renderStarters();
 document.getElementById("shuffle").addEventListener("click", () => {
   starterOffset = (starterOffset + STARTERS_SHOWN) % STARTER_POOL.length;
   renderStarters();
 });
 
+document.getElementById("drawer-close").addEventListener("click", () => drawer.close());
+
+/* --------------------------------------------------------------- startup */
+
+renderStarters();
 
 fetch("/api/corpus")
   .then((r) => r.json())
@@ -386,7 +460,11 @@ fetch("/api/corpus")
       .join(" · ");
     footer.innerHTML =
       `Grounded in ${info.total} passages — ${works}. Public-domain translations.` +
-      `<br>Answering with <b>${escapeHtml(info.backend || info.model || "unknown model")}</b>, ` +
-      `every citation verified against the corpus before you see it.`;
+      `<br>Answering with <b>${escapeHtml(info.backend || info.model || "unknown model")}</b>. ` +
+      `Every citation is checked against the source before you see it — that a passage ` +
+      `says what it is quoted as saying, not that it fits your situation.`;
   })
-  .catch(() => {});
+  .catch(() => {
+    document.getElementById("corpus").innerHTML =
+      '<span class="bad">Could not read the corpus status.</span>';
+  });

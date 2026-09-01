@@ -36,6 +36,11 @@ class Answer:
     # The conversation is finished — either the work is done, or the texts have
     # nothing further and repeating that in softer words would be padding.
     closed: bool = False
+    # Why an answer was withheld, when it was. "verification" means the draft
+    # failed citation checking; "backend" means the model could not be reached.
+    # Without this the interface reported a model outage as a failed citation
+    # check, sending the reader to debug the wrong thing entirely.
+    withheld_reason: str | None = None
     notes: list[str] = field(default_factory=list)
 
     def as_dict(self) -> dict:
@@ -46,6 +51,7 @@ class Answer:
             "citations": self.citations,
             "grounded": self.grounded,
             "closed": self.closed,
+            "withheld_reason": self.withheld_reason,
             "notes": self.notes,
         }
 
@@ -134,6 +140,7 @@ class StoicEngine:
                     speaker_id=speaker_id,
                     text=str(exc),
                     grounded=False,
+                    withheld_reason="backend",
                     notes=["The model backend could not be reached."],
                 )
             # A closing sentinel is stripped either way; only counsel and the
@@ -171,6 +178,7 @@ class StoicEngine:
             text=prompts.VERIFICATION_FAILED_MESSAGE,
             citations=[],
             grounded=False,
+            withheld_reason="verification",
             notes=[v.detail for v in (last_result.violations if last_result else [])],
         )
 

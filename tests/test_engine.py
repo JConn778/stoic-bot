@@ -419,3 +419,41 @@ def test_a_productive_conversation_is_unaffected_by_an_earlier_miss():
     )
     assert answer.grounded
     assert not answer.closed, "a miss earlier must not close a turn that lands"
+
+
+def test_a_backend_outage_is_not_reported_as_a_citation_failure():
+    """The interface shows a different message for each; conflating them sent
+    the reader to debug the wrong thing."""
+    import urllib.error
+
+    from stoic.providers.openai_compatible import OpenAICompatibleProvider
+
+    settings = make_settings(provider="local", model="llama3.1:8b", api_key=None)
+
+    def refused(request, timeout):
+        raise urllib.error.URLError(ConnectionRefusedError("Connection refused"))
+
+    engine = StoicEngine(
+        build_fixture_store(), settings,
+        provider=OpenAICompatibleProvider(settings, opener=refused),
+    )
+    answer = engine.counsel("someone insulted me and I am furious")
+    assert not answer.grounded
+    assert answer.withheld_reason == "backend"
+    assert answer.as_dict()["withheld_reason"] == "backend"
+
+
+def test_a_failed_verification_is_labelled_as_such():
+    engine, _ = make_engine(
+        ["Seneca settles it [[letters:999]].", "Marcus settles it [[meditations:99.9]]."]
+    )
+    answer = engine.counsel("someone insulted me and I am furious")
+    assert not answer.grounded
+    assert answer.withheld_reason == "verification"
+
+
+def test_a_good_answer_carries_no_withheld_reason():
+    engine, _ = make_engine(["The disturbance is the judgement [[enchiridion:5]]."])
+    answer = engine.counsel("someone insulted me and I am furious")
+    assert answer.grounded
+    assert answer.withheld_reason is None

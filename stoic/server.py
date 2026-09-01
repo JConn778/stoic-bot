@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import queue
 import threading
+from typing import Optional
 
 try:
     from fastapi import FastAPI, HTTPException
@@ -73,7 +74,13 @@ class ChallengeReplyRequest(BaseModel):
     challenge: str = Field(min_length=1, max_length=8000)
     answer: str = Field(min_length=1, max_length=8000)
     form_id: str = Field(default="inventory", max_length=40)
-    theme: str | None = Field(default=None, max_length=40)
+    # Optional[str] rather than `str | None`, deliberately. `from __future__
+    # import annotations` turns annotations into strings, and Pydantic evaluates
+    # those strings at runtime — where `str | None` raises on Python 3.9, the
+    # version macOS ships. Every other module here is annotation-only and so
+    # runs fine on 3.9; this one line was the whole difference between the web
+    # interface starting and not.
+    theme: Optional[str] = Field(default=None, max_length=40)
     press_count: int = Field(default=0, ge=0, le=10)
 
 

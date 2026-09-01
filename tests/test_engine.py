@@ -60,7 +60,6 @@ class FakeClient:
 # deterministic regardless of thread scheduling.
 COUNCIL_SCRIPT = {
     "You are Epictetus,": "You handed them your will [[discourses:1.1/1]].",
-    "You are Seneca,": "Guard the hours [[letters:1]].",
     "You are Marcus Aurelius,": "Remove the judgement [[meditations:4.7]].",
     "You are moderating": "They converge on the judgement [[meditations:4.7]].",
 }
@@ -94,14 +93,14 @@ def make_engine(scripted):
 
 def test_counsel_returns_a_grounded_answer_with_numbered_citations():
     engine, client = make_engine(
-        ["The disturbance is in the judgement you added [[enchiridion:5]]."]
+        ["The disturbance is in the judgement you added [[discourses:1.25]]."]
     )
     answer = engine.counsel("someone insulted me and I am furious")
 
     assert answer.grounded
     assert "[1]" in answer.text and "[[" not in answer.text
     assert len(answer.citations) == 1
-    assert answer.citations[0]["reference"] == "Enchiridion 5"
+    assert answer.citations[0]["reference"] == "Discourses 1.25"
     assert answer.citations[0]["source_url"].startswith("https://")
     assert len(client.messages.calls) == 1
 
@@ -110,7 +109,7 @@ def test_a_fabricated_citation_triggers_one_repair_round():
     engine, client = make_engine(
         [
             "Seneca settles this [[letters:999]].",
-            "The disturbance is added by you [[enchiridion:5]].",
+            "The disturbance is added by you [[discourses:1.25]].",
         ]
     )
     answer = engine.counsel("someone insulted me and I am furious")
@@ -147,7 +146,7 @@ def test_no_matching_passage_skips_the_model_entirely():
 
 
 def test_history_is_passed_through_to_the_model():
-    engine, client = make_engine(["Grounded [[enchiridion:5]]."])
+    engine, client = make_engine(["Grounded [[discourses:1.25]]."])
     engine.counsel(
         "and what about the anger itself",
         history=[Turn("user", "earlier question"), Turn("assistant", "earlier answer")],
@@ -163,7 +162,8 @@ def test_council_restricts_each_philosopher_to_their_own_works():
     result = engine.council("time is slipping away and I am angry about it")
 
     speakers = {v.speaker for v in result.voices}
-    assert speakers == {"Epictetus", "Seneca", "Marcus Aurelius"}
+    # Seneca has no works in the corpus, so he cannot speak.
+    assert speakers == {"Epictetus", "Marcus Aurelius"}
     assert all(v.grounded for v in result.voices)
 
     # The decisive check: no persona was shown another philosopher's passages.
@@ -201,12 +201,12 @@ def test_council_streams_each_voice_as_it_lands():
     engine, _ = make_engine(COUNCIL_SCRIPT)
     seen = []
     engine.council("time is slipping away and I am angry", on_voice=seen.append)
-    assert len(seen) == 3
+    assert len(seen) == 2
     assert all(a.text for a in seen)
 
 
 def test_prompt_is_cached_and_uses_adaptive_thinking():
-    engine, client = make_engine(["Grounded [[enchiridion:5]]."])
+    engine, client = make_engine(["Grounded [[discourses:1.25]]."])
     engine.counsel("someone insulted me")
     call = client.messages.calls[0]
     assert call["system"][0]["cache_control"] == {"type": "ephemeral"}
@@ -243,8 +243,8 @@ def test_a_local_model_gets_corrected_and_then_succeeds():
     engine = _local_engine(
         [
             # Right reference, wrong brackets, plus one invented citation.
-            "The disturbance is yours [enchiridion:5]. Seneca agrees [letters:412].",
-            "The disturbance is the judgement you added [enchiridion:5].",
+            "The disturbance is yours [discourses:1.25]. Seneca agrees [letters:412].",
+            "The disturbance is the judgement you added [discourses:1.25].",
         ],
         calls,
     )
@@ -254,13 +254,13 @@ def test_a_local_model_gets_corrected_and_then_succeeds():
     assert "letters:412" in calls[1]["messages"][-1]["content"]
     assert answer.grounded
     assert answer.text == "The disturbance is the judgement you added [1]."
-    assert answer.citations[0]["reference"] == "Enchiridion 5"
+    assert answer.citations[0]["reference"] == "Discourses 1.25"
 
 
 def test_sloppy_but_honest_local_output_is_accepted_without_a_retry():
     calls = []
     engine = _local_engine(
-        ["The disturbance is the judgement you added [enchiridion:5]."], calls
+        ["The disturbance is the judgement you added [discourses:1.25]."], calls
     )
     answer = engine.counsel("someone insulted me and I am furious")
 
@@ -315,7 +315,7 @@ def test_council_voices_run_one_at_a_time_on_a_local_model():
     )
     result = engine.council("time is slipping away and I am angry")
     # Sequential execution makes the scripted order deterministic.
-    assert [v.speaker for v in result.voices] == ["Epictetus", "Seneca", "Marcus Aurelius"]
+    assert [v.speaker for v in result.voices] == ["Epictetus", "Marcus Aurelius"]
     assert all(v.grounded for v in result.voices)
 
 
@@ -328,7 +328,7 @@ def test_council_voices_run_one_at_a_time_on_a_local_model():
 def test_counsel_can_end_the_conversation():
     engine, _ = make_engine(
         ["That is what the passage supports, and I have nothing further "
-         "[[enchiridion:5]].\n\n[[END]]"]
+         "[[discourses:1.25]].\n\n[[END]]"]
     )
     answer = engine.counsel("someone insulted me and I am furious")
 
@@ -340,7 +340,7 @@ def test_counsel_can_end_the_conversation():
 
 
 def test_an_ordinary_answer_does_not_end_the_conversation():
-    engine, _ = make_engine(["The disturbance is the judgement [[enchiridion:5]]."])
+    engine, _ = make_engine(["The disturbance is the judgement [[discourses:1.25]]."])
     answer = engine.counsel("someone insulted me and I am furious")
     assert not answer.closed
     assert answer.as_dict()["closed"] is False
@@ -376,7 +376,7 @@ def test_the_closing_sentinel_survives_a_repair_round():
     engine, client = make_engine(
         [
             "Seneca settles it [[letters:999]].\n\n[[END]]",
-            "I can support this much and no more [[enchiridion:5]].\n\n[[END]]",
+            "I can support this much and no more [[discourses:1.25]].\n\n[[END]]",
         ]
     )
     answer = engine.counsel("someone insulted me and I am furious")
@@ -409,7 +409,7 @@ def test_hitting_the_same_wall_twice_ends_the_conversation():
 
 
 def test_a_productive_conversation_is_unaffected_by_an_earlier_miss():
-    engine, _ = make_engine(["The disturbance is the judgement [[enchiridion:5]]."])
+    engine, _ = make_engine(["The disturbance is the judgement [[discourses:1.25]]."])
     answer = engine.counsel(
         "someone insulted me and I am furious",
         history=[
@@ -453,7 +453,7 @@ def test_a_failed_verification_is_labelled_as_such():
 
 
 def test_a_good_answer_carries_no_withheld_reason():
-    engine, _ = make_engine(["The disturbance is the judgement [[enchiridion:5]]."])
+    engine, _ = make_engine(["The disturbance is the judgement [[discourses:1.25]]."])
     answer = engine.counsel("someone insulted me and I am furious")
     assert answer.grounded
     assert answer.withheld_reason is None

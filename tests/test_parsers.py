@@ -117,16 +117,16 @@ def test_whole_unit_becomes_one_locus_possibly_split_into_parts():
     body = " ".join(["This is a sentence of the letter."] * 200)
     result = parse_whole_unit(
         blocks_from(f"<p>{body}</p>"),
-        work_id="letters",
-        author_id="seneca",
+        work_id="discourses",
+        author_id="epictetus",
         source_url=URL,
-        locus="78",
+        locus="1.4",
     )
-    assert len(result.passages) > 1, "a long letter should be chunked"
-    assert {p.locus for p in result.passages} == {"78"}
+    assert len(result.passages) > 1, "a long chapter should be chunked"
+    assert {p.locus for p in result.passages} == {"1.4"}
     assert [p.part for p in result.passages] == list(range(1, len(result.passages) + 1))
     # The citation the reader sees stays canonical, without the chunk index.
-    assert result.passages[0].reference == "Letters 78"
+    assert result.passages[0].reference == "Discourses 1.4"
 
 
 def test_chunking_respects_the_hard_ceiling():

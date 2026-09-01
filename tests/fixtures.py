@@ -4,6 +4,9 @@ The text here is deliberately synthetic — invented sentences that merely carry
 the right vocabulary — so that no test can be mistaken for a claim about what a
 Stoic actually wrote. Tests exercise mechanism; the real text arrives only
 through `make setup`.
+
+It mirrors the shape of the built corpus: two works, two authors, and one
+locus split across parts.
 """
 
 from __future__ import annotations
@@ -28,16 +31,6 @@ FIXTURE_PASSAGES = [
         "past the present moment while planning for a future never held.",
     ),
     (
-        "enchiridion", "epictetus", "1", 0,
-        "FIXTURE TEXT. Of things, some are within our own power and some are not; "
-        "opinion and choice are ours, while reputation and the body are not ours.",
-    ),
-    (
-        "enchiridion", "epictetus", "5", 0,
-        "FIXTURE TEXT. People are disturbed not by events but by their opinions "
-        "about events; the disturbance is added by the person, not by the thing.",
-    ),
-    (
         "discourses", "epictetus", "1.1", 1,
         "FIXTURE TEXT. Concerning anger and insult, and how the one who reviles you "
         "has no power over your will unless you hand it to them.",
@@ -48,13 +41,13 @@ FIXTURE_PASSAGES = [
         "of what is up to us and what belongs to fortune.",
     ),
     (
-        "letters", "seneca", "1", 0,
-        "FIXTURE TEXT. On time: gather and guard the hours, for while we postpone "
-        "living, life is spent and wealth cannot buy an hour back.",
+        "discourses", "epictetus", "1.25", 0,
+        "FIXTURE TEXT. People are disturbed not by events but by their opinions "
+        "about events; the disturbance is added by the person, not by the thing.",
     ),
     (
-        "letters", "seneca", "78", 0,
-        "FIXTURE TEXT. On pain and sickness of the body, and on bearing what cannot "
+        "discourses", "epictetus", "2.5", 0,
+        "FIXTURE TEXT. On wealth and poverty and pain, and on bearing what cannot "
         "be avoided without adding grief to it.",
     ),
 ]

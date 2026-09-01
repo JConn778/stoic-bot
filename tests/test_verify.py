@@ -66,12 +66,6 @@ def build_complete_corpus() -> CorpusStore:
         for chapter in range(1, chapters + 1):
             add("discourses", "epictetus", f"{book}.{chapter}", counter)
             counter += 1
-    for chapter in range(1, 54):  # Enchiridion
-        add("enchiridion", "epictetus", str(chapter), counter)
-        counter += 1
-    for letter in range(1, 125):  # Seneca's letters
-        add("letters", "seneca", str(letter), counter)
-        counter += 1
 
     store.add_passages(passages)
     store.finalize()
@@ -108,13 +102,16 @@ def test_a_clean_corpus_passes_every_check(corpus, tmp_path):
     assert failures == [], [f"{c.name}: {c.detail}" for c in failures]
 
 
-def test_missing_letter_is_reported_as_a_gap(corpus):
-    corpus.conn.execute("DELETE FROM passages WHERE work_id='letters' AND locus='63'")
+def test_a_missing_section_is_reported_as_a_gap(corpus):
+    corpus.conn.execute(
+        "DELETE FROM passages WHERE work_id='meditations' AND locus='6.13'"
+    )
     corpus.finalize()
-    checks = {c.name: c for c in check_numbering_gaps(corpus)}
-    letters = checks["numbering · Moral Letters to Lucilius"]
-    assert not letters.ok
-    assert "63" in letters.detail
+    meditations = next(
+        c for c in check_numbering_gaps(corpus) if c.name.endswith("Meditations")
+    )
+    assert not meditations.ok
+    assert "book 6 missing 13" in meditations.detail
 
 
 def test_a_run_of_missing_sections_is_reported_compactly(corpus):
@@ -194,13 +191,13 @@ def test_malformed_reference_is_caught(corpus):
 
 
 def test_missing_source_link_is_caught(corpus):
-    corpus.conn.execute("UPDATE passages SET source_url='' WHERE id='letters:1'")
+    corpus.conn.execute("UPDATE passages SET source_url='' WHERE id='meditations:6.13'")
     check = check_source_links(corpus)
     assert not check.ok
 
 
 def test_truncated_passage_is_caught(corpus):
-    corpus.conn.execute("UPDATE passages SET text='too short' WHERE id='letters:1'")
+    corpus.conn.execute("UPDATE passages SET text='too short' WHERE id='meditations:6.13'")
     check = check_passage_text(corpus)
     assert not check.ok
     assert "empty or near-empty" in check.detail
@@ -261,10 +258,9 @@ def test_sample_pairs_every_passage_with_its_source(corpus, capsys, tmp_path):
     out = capsys.readouterr().out
 
     # One block per work, each with a reference, a link and a checkbox.
-    for title in ("Meditations", "The Discourses of Epictetus",
-                  "The Encheiridion, or Manual", "Moral Letters to Lucilius"):
+    for title in ("Meditations", "The Discourses of Epictetus"):
         assert title in out, f"{title} missing from the spot check"
-    assert out.count("[ ] text appears at this reference in the source") >= 4
+    assert out.count("[ ] text appears at this reference in the source") >= 2
     assert "https://" in out
     assert "You are checking the NUMBERING" in out
 

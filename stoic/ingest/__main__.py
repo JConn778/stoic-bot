@@ -9,38 +9,34 @@ import textwrap
 from pathlib import Path
 
 from stoic import catalog
-from stoic.config import REPO_ROOT, load_settings
+from stoic.config import load_settings
 from stoic.corpus import CorpusStore, CorpusUnavailable
-from stoic.ingest.build import build_corpus
 from stoic.ingest.verify import check_provenance, run_checks
 
-CACHE_DIR = REPO_ROOT / "data" / "cache"
 
 
 def cmd_build(args: argparse.Namespace) -> int:
+    """Build the corpus from the public-domain editions."""
+    from stoic.ingest.offline import build_from_local, ensure_checkouts
+    from stoic.ingest.parsers import StructureError
+
     settings = load_settings()
     corpus_path = Path(args.corpus or settings.corpus_path)
+    root = Path(args.checkouts).expanduser()
+
     print(f"Building corpus at {corpus_path}")
-    print("Source: en.wikisource.org (public-domain translations)\n")
-
-    reports = build_corpus(
-        corpus_path,
-        CACHE_DIR,
-        only=args.only or None,
-        offline=args.offline,
-    )
-
-    failed = [r for r in reports.values() if not r.ok]
-    total = sum(r.passages for r in reports.values())
-    print(f"\n{total} passages written to {corpus_path}")
-    if failed:
-        print(
-            f"\n{len(failed)} work(s) had problems. The corpus was still written, "
-            "but citations for those works may be incomplete.\n"
-            "Re-run with --only <work_id> after checking the source pages."
-        )
+    print("Sources: Project Gutenberg (Meditations) and Standard Ebooks (Discourses)\n")
+    try:
+        ensure_checkouts(root)
+        counts = build_from_local(corpus_path, root)
+    except StructureError as exc:
+        print(f"\nerror: {exc}", file=sys.stderr)
+        print("The build refuses to write citations it cannot number.", file=sys.stderr)
         return 1
-    print("All works ingested cleanly.")
+
+    for work_id, count in counts.items():
+        print(f"  {catalog.work(work_id).title}: {count} passages")
+    print(f"\n{sum(counts.values())} passages written to {corpus_path}")
     return 0
 
 
@@ -182,12 +178,10 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--corpus", help="path to the corpus database")
     sub = parser.add_subparsers(dest="command", required=True)
 
-    build = sub.add_parser("build", help="download and parse the source texts")
+    build = sub.add_parser("build", help="fetch and parse the source editions")
     build.add_argument(
-        "--only", nargs="*", choices=sorted(catalog.WORKS), help="limit to these works"
-    )
-    build.add_argument(
-        "--offline", action="store_true", help="use only already-cached pages"
+        "--checkouts", default="~/.cache/stoic-bot",
+        help="where the source editions are cloned",
     )
     build.set_defaults(func=cmd_build)
 

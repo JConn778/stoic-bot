@@ -19,13 +19,16 @@ from stoic.corpus import CorpusStore
 # Themes any Stoic corpus covers. Used only to prove retrieval is wired up:
 # if the full-text index is broken, every one of these returns nothing.
 RETRIEVAL_PROBES = ("anger", "death", "fortune", "opinion", "time")
-MIN_PASSAGE_CHARS = 40
+# Low enough to catch a truncated or empty parse, but not so high that it
+# flags a genuinely terse section: Meditations 7.9 is "Straight of itself, not
+# made straight." — 38 characters and complete.
+MIN_PASSAGE_CHARS = 15
 
 # A real build records where the text came from. Test and demo corpora do not,
 # and their URLs are obviously synthetic. Signing off a corpus that was never
 # built from the source texts would certify nothing, so provenance is checked
 # before anything else.
-EXPECTED_SOURCE = "en.wikisource.org"
+KNOWN_SOURCES = {"en.wikisource.org", "gutenberg.org+standardebooks.org"}
 
 
 @dataclass
@@ -83,12 +86,12 @@ def check_provenance(store: CorpusStore) -> Check:
             f"{len(synthetic)} of {len(rows)} sampled passages carry placeholder "
             "source URLs. This is test or demo data, not a built corpus",
         )
-    if source != EXPECTED_SOURCE:
+    if source not in KNOWN_SOURCES:
         return Check(
             "provenance",
             False,
-            f"corpus records source {source!r}, expected {EXPECTED_SOURCE!r}. "
-            "It was not produced by `make setup`",
+            f"corpus records source {source!r}, which is not a known edition "
+            "source. It was not produced by a real build",
         )
     return Check("provenance", True, f"built from {source}")
 

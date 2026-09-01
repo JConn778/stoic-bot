@@ -180,15 +180,22 @@ stoic corpus
 
 ## What is in the corpus
 
-| Work | Author | Translation | Cited as |
-|---|---|---|---|
-| *Meditations* | Marcus Aurelius | George Long, 1862 | `Meditations 4.7` |
-| *Discourses* | Epictetus | George Long, 1877 | `Discourses 1.1` |
-| *Enchiridion* | Epictetus | George Long, 1877 | `Enchiridion 5` |
-| *Moral Letters to Lucilius* | Seneca | Richard Mott Gummere, 1917 | `Letters 78` |
+| Work | Author | Translation | Source | Cited as |
+|---|---|---|---|---|
+| *Meditations* | Marcus Aurelius | Meric Casaubon, 1634 | Project Gutenberg 2680 | `Meditations 4.7` |
+| *Discourses* | Epictetus | George Long, 1877 | Standard Ebooks | `Discourses 1.1` |
 
-All public domain, all fetched from Wikisource, all linking back to the page they
-came from.
+All public domain, cloned from git, all linking back to their source edition.
+
+**Why these editions.** An edition is only usable here if it carries its own
+canonical numbering. The Standard Ebooks *Meditations* has George Long's text —
+the nicer translation — but no section numbers: its paragraphs do not map
+one-to-one onto Long's sections, and numbering by position puts "Take away thy
+opinion" at 4.8 when it is canonically 4.7. Every citation in the work would be
+quietly wrong. Casaubon's 1634 text is more archaic but carries the numbering,
+so it is the one that can be cited.
+
+
 
 ### What is deliberately absent
 
@@ -200,6 +207,11 @@ to prevent, so the early Stoa is not represented as a voice.
 **Musonius Rufus.** His lectures survive, but the standard English translation
 (Lutz, 1947) has an unsettled copyright status, so no public-domain text can be
 shipped with confidence.
+
+**Epictetus' *Enchiridion* and Seneca's *Moral Letters*.** Both belong here and
+both are public domain. No source edition has yet been found that carries their
+numbering in a form this pipeline can verify, so they are absent rather than
+guessed at. Seneca therefore has no works in the corpus and does not speak.
 
 Adding a work means adding an entry to `stoic/catalog.py` and a parser branch — the
 citation format, persona restrictions and verification all follow from that.

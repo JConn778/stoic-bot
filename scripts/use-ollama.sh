@@ -72,11 +72,44 @@ if ! have_model; then
   if command -v ollama >/dev/null 2>&1; then
     ollama pull "$MODEL" || fail "Could not pull $MODEL. Check https://ollama.com/library"
   else
-    # No CLI: pull over the API and show the status line as it streams.
+    # No CLI: pull over the API, rendering the progress stream as it arrives.
+    #
+    # This previously ended in `tail -1`, which waits for end-of-stream before
+    # printing anything at all — so a multi-gigabyte download showed a blank
+    # line for ten minutes and looked hung. A progress display that only
+    # appears once the work is finished is worse than none: it tells you to
+    # kill something that is working.
     echo "${dim}  (pulling over the API, since the ollama command is not installed)${off}"
-    curl -sN -m 3600 http://localhost:11434/api/pull \
+    curl -sN -m 7200 http://localhost:11434/api/pull \
       -d "{\"name\":\"$MODEL\"}" 2>/dev/null \
-      | tr ',' '\n' | grep --line-buffered '"status"' | tail -1
+      | python3 -u -c '
+import json, sys
+
+last = ""
+for line in sys.stdin:
+    line = line.strip()
+    if not line:
+        continue
+    try:
+        msg = json.loads(line)
+    except ValueError:
+        continue
+    if msg.get("error"):
+        sys.stderr.write("\n  " + str(msg["error"]) + "\n")
+        sys.exit(1)
+    status = msg.get("status", "")
+    total, done = msg.get("total"), msg.get("completed")
+    if total and done:
+        text = "  %s  %d%%  of %.1f GB" % (status, done * 100 // total, total / 1e9)
+    else:
+        text = "  " + status
+    if text != last:
+        # \r keeps it to one line that updates, rather than thousands of lines.
+        sys.stdout.write("\r" + text.ljust(58))
+        sys.stdout.flush()
+        last = text
+sys.stdout.write("\n")
+'
     have_model || fail \
       "Could not pull $MODEL. Check the name at https://ollama.com/library"
   fi

@@ -3,6 +3,14 @@
 Engagement **PPD-001** · `professional-product-design` · scope: the Stoic-bot
 **web interface** · baseline `4a24e45`.
 
+> **Status update, 2026-09-01.** A dated record; its findings and bounded
+> conclusions stand as written. Two limits below have since moved: the corpus
+> is no longer fixture-only (a real 1135-passage corpus builds, verifies and
+> has had its numbering cross-checked against both source editions), and the
+> work has been merged green. The daily challenge (PR #4) postdates this
+> engagement and was not in its scope. The AT, cross-browser and user-research
+> limits are unchanged.
+
 ## What was asked and what was done
 A full orchestration across six specialists on the web UI, remediating what was
 found. All six ran. Every specialist returned a bounded conclusion; none were
@@ -19,7 +27,7 @@ recorded as a hypothesis (ASM-001), not a finding.
 |---|---|
 | No assistive technology | No conformance claim; 4.1.3 manual-review |
 | Chromium only | No cross-browser claim |
-| Fixture corpus only | Real content lengths unverified |
+| Fixture corpus only *(since resolved)* | Real content lengths unverified at the time; a real corpus now builds and verifies |
 | W3C/MDN unreachable | Normative evidence is snippet-level (via search), not fetched |
 | No users, no analytics | Every task claim stays a hypothesis |
 | axe-core **was** available | Automated coverage across 9 states in both themes |

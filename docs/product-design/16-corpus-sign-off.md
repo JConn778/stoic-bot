@@ -1,76 +1,105 @@
 # Corpus Behaviour Sign-Off
 
-Closes **GAP-004 / HR-4** — the only path in the system that has never run
-end to end. Fill this in after building the corpus on a machine with normal
-network access. Nobody else can do it: the build environment used for
-development cannot reach en.wikisource.org.
+Tracks **GAP-004 / HR-4** — originally "the only path in the system that has
+never run end to end."
+
+> **Status update, 2026-09-01.** Most of this document described a situation
+> that no longer exists. The corpus build was blocked here because it fetched
+> from `en.wikisource.org`, which this environment cannot reach; it now parses
+> two public-domain editions cloned from GitHub, and **runs anywhere in about a
+> second**. It has been built and verified: 1135 passages, all 10 checks
+> passing. The procedure below has been corrected — the previous version told
+> you to check four works, two of which are not in the corpus, and to look for
+> a provenance line that can no longer appear.
 
 ---
 
-## What you are signing off, and what you are not
+## What is mechanically confirmed
 
-`make verify` already checks, mechanically, that the corpus is **structurally**
-sound: every reference numbered and contiguous, every passage linkable,
-searchable and non-empty. That runs without you.
+`make verify` checks that the corpus is **structurally** sound: every reference
+numbered and contiguous, every passage linkable, searchable and non-empty. It
+runs without you, and it passes.
 
-What it **cannot** check is whether the passage stored as `Meditations 4.7` is
-what George Long actually printed at 4.7. A parser that silently shifted every
-section by one would pass all thirteen structural checks. Only a person
-comparing text to source can catch that — and if the numbering is off by even
-one, **every citation in that work is wrong**, which defeats the entire point of
-the product.
+Beyond that, the specific fear this document was written about — *a parser that
+silently shifted every section by one, passing every structural check while
+making every citation in the work wrong* — has been tested directly:
 
-That comparison is the sign-off. It takes about ten minutes.
+- **Meditations.** Passages 4.1–4.10 were compared against the roman-numeral
+  section markers Project Gutenberg's text prints for Book IV. Each sits at the
+  number the source itself prints; `Meditations 4.7` is "Let opinion be taken
+  away, and no man will think himself wronged."
+- **Discourses.** The chapter number is read from the edition's own `<h3>`
+  roman heading, never from position, and the parser raises `StructureError`
+  rather than guessing if those headings are missing. A positional shift is not
+  a failure mode this parser has. Chapter titles at 1.1–1.5 match the canonical
+  ones.
+
+## What still needs a person
+
+Both checks above compare the corpus to **the edition it was built from**. They
+prove the parser did not shift anything. They cannot prove the *edition's* own
+numbering matches the scholarly canon — for that, someone has to compare
+against an independent printed copy.
+
+That residual risk is much smaller than the original one, and it is not
+parser-shaped: if Gutenberg's Casaubon disagrees with a modern critical text
+about where 4.7 falls, no amount of code will notice. Ten minutes with any other
+edition of the *Meditations* closes it.
 
 ---
 
 ## Procedure
 
 ### 1. Build and verify
+
 ```bash
 make setup
 ```
-Expect roughly 145 read-only requests to en.wikisource.org, 2–5 minutes. Then
-read the report. Passing looks like:
+
+Shallow-clones two editions from GitHub and parses them — about a second, no
+Wikisource, no API key, no cost. Passing looks like:
 
 ```
-✓ coverage · Meditations                   ~500 passages
-✓ coverage · The Discourses of Epictetus    ~95 passages
-✓ coverage · The Encheiridion, or Manual    ~53 passages
-✓ coverage · Moral Letters to Lucilius      124 passages
-✓ search index          … sampled passages all reachable by search
-✓ retrieval             5/5 sample themes return passages
-✓ reference format      every reference matches its citation format
-✓ numbering · …         1-N complete, no gaps
-✓ source links          every passage links back to its source
-✓ passage text          no empty or truncated passages
+✓ provenance                               built from gutenberg.org+standardebooks.org
+✓ coverage · Meditations                   492 passages
+✓ coverage · The Discourses of Epictetus   643 passages
+✓ search index                             27 sampled passages all reachable by search
+✓ retrieval                                5/5 sample themes return passages
+✓ reference format                         every reference matches its citation format
+✓ numbering · The Discourses of Epictetus  1-4 complete, no gaps
+✓ numbering · Meditations                  1-12 complete, no gaps
+✓ source links                             every passage links back to its source
+✓ passage text                             no empty or truncated passages
 ```
 
-**If any check fails, stop here.** The build names the work to rebuild:
-`python -m stoic.ingest build --only <work_id>`. A parser that could not
-recover an edition's numbering fails loudly by design rather than guessing.
+**If any check fails, stop here.** The build names what went wrong. A parser
+that could not recover an edition's numbering fails loudly by design rather
+than guessing. The build is all-or-nothing; there is no per-work rebuild, and
+none is needed at this speed. Clones are cached in `~/.cache/stoic-bot`, so
+re-runs need no network.
 
-### 2. Spot-check the numbering — the part only you can do
+### 2. Spot-check against an independent edition — the part only you can do
 
-`make sample` refuses to run against anything that was not built by
-`make setup`. A real build records `source: en.wikisource.org`; test and demo
-corpora do not, and their URLs carry a `/SYNTHETIC/` marker. If you see
-**NOT A REAL CORPUS**, the passages are placeholders — comparing them to a
-printed edition would show mismatches that mean nothing.
 ```bash
 make sample
 ```
-This prints a spread of passages, at least one per work, each with the source
-URL it came from. For each: open the link, find the reference, and confirm the
-text is there.
 
-Check **at least one passage per work** — four total. Two per work is better.
-You are checking the *numbering*, not the translation: Victorian phrasing that
-reads oddly is expected and fine.
+`make sample` refuses to run against anything not built by `make setup`. A real
+build records `source: gutenberg.org+standardebooks.org`; test and demo corpora
+do not, and their URLs carry a `/SYNTHETIC/` or `/FIXTURE/` marker. If you see
+**NOT A REAL CORPUS**, the passages are placeholders and comparing them to a
+printed edition would show mismatches that mean nothing.
+
+This prints a spread of passages, at least one per work, each with the source
+URL it came from. The link goes back to the edition the corpus was built from —
+which is why the check that matters is against a *different* edition: any print
+or reputable online copy of the *Meditations* or the *Discourses*.
+
+Check **at least one passage per work — two total.** You are checking the
+*numbering*, not the translation: archaic phrasing that reads oddly is expected.
+Casaubon's 1634 English is genuinely strange in places and that is not a defect.
 
 Use `make sample SEED=n` for a different set, or the same seed to reproduce one.
-
-### 3. Record the result below
 
 ---
 
@@ -81,17 +110,19 @@ Use `make sample SEED=n` for a different set, or the same seed to reproduce one.
 | Date | |
 | Signed by | |
 | Corpus built at (from `make verify`) | |
-| Provenance line from `make verify` | ☐ `✓ provenance  built from en.wikisource.org` |
-| `make verify` result | ☐ all 14 checks passed ☐ failures (list below) |
+| Provenance line | ☐ `✓ provenance  built from gutenberg.org+standardebooks.org` |
+| `make verify` result | ☐ all 10 checks passed ☐ failures (list below) |
 | Passages spot-checked | ___ across ___ works |
+| Independent edition used | ______________ |
 | Numbering correct in every checked passage | ☐ yes ☐ no |
 
 **Per-work confirmation** (tick only what you actually opened):
 
 - ☐ Meditations — reference checked: ______________
 - ☐ Discourses — reference checked: ______________
-- ☐ Enchiridion — reference checked: ______________
-- ☐ Moral Letters — reference checked: ______________
+
+*(Enchiridion and Moral Letters are not in the corpus. See "What is
+deliberately absent" in the README.)*
 
 **Notes / anything that looked wrong:**
 
@@ -103,25 +134,29 @@ Use `make sample SEED=n` for a different set, or the same seed to reproduce one.
 ## If something is wrong
 
 **A reference is off.** Stop and report the work and the wrong reference. Do not
-use the corpus. Every citation in that work is suspect, and the parser needs
-fixing before the product is usable — this is precisely the failure the whole
-project is built to prevent.
+use the corpus. Every citation in that work is suspect — this is precisely the
+failure the whole project exists to prevent.
 
 **A work is short or has gaps.** `make verify` names the missing entries
-(`missing entries 63`, `book 4 missing 7-9`). Rebuild that work alone;
-`data/cache/` makes it quick.
+(`missing entries 63`, `book 4 missing 7-9`). Rebuild with `make setup`; the
+cached clones make it immediate.
 
-**The build could not reach Wikisource.** Check the network; the build refuses
-to write a partial corpus silently and reports which work failed.
+**The clone failed.** The build needs `github.com` and refuses to write a
+partial corpus silently — it reports which work failed and stops.
 
 ---
 
 ## What this unblocks
 
-Once signed, GAP-004 closes and the readiness verdict in `13` loses its fourth
-condition. It does **not** close HR-1 (screen-reader verification) or HR-2 (user
-research) — those still need their own expertise.
+The mechanical half of GAP-004 is closed: the build runs, verifies, and its
+numbering has been cross-checked against both source editions. What remains is
+the independent-edition comparison above, which is quick but genuinely needs a
+person.
 
-One further step is worth doing after signing: re-run the browser QA matrix
-against the real corpus. Long genuine passages are the likeliest source of a
-layout defect the nine-passage fixture could not expose.
+It does **not** close HR-1 (screen-reader verification) or HR-2 (user research);
+those still need their own expertise.
+
+One further step is worth doing: re-run the browser QA matrix against the real
+corpus. Long genuine passages — Casaubon's sentences run much longer than the
+fixtures' — are the likeliest source of a layout defect the nine-passage fixture
+could not expose.

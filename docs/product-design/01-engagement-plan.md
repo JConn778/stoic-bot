@@ -61,6 +61,7 @@ accessibility audit, rendered-browser validation, and a bounded conclusion.
 - 112 automated tests, green on Python 3.10–3.13 (CI runs 1–3).
 - No design research, no analytics, no user testing, no prior accessibility audit.
 - No built corpus in this environment; fixture data only. See ASM-003.
+  *(Since resolved: the corpus builds and verifies here — see `16`.)*
 - No external authoritative source access. See ASM-004.
 
 ## Specialist skills required and sequence

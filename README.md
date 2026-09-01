@@ -38,10 +38,12 @@ text is exactly what this project exists to avoid putting in front of you.
 Both modes keep a rail of tappable openings above the composer for the whole
 session — picking the next thread to pull is often the hardest part.
 
-**The room** — Epictetus, Seneca and Marcus Aurelius each answer separately, then
-a short note on where they converge and where they pull apart. Each philosopher
-may cite **only their own surviving works**: Marcus never quotes Seneca. A voice
-appears only if the corpus actually gave it something to say.
+**The room** — the philosophers answer separately, then a short note on where
+they converge and where they pull apart. Each may cite **only their own
+surviving works**, and a voice appears only if the corpus gave it something to
+say — so today that is Marcus Aurelius and Epictetus. Seneca is in the catalogue
+but has no work in the corpus yet, and a philosopher with nothing to cite stays
+silent rather than being handed someone else's passage.
 
 All of them speak in current, plain English. The Victorian register belongs to
 the nineteenth-century translations, not to the people, and it gets in the way of
@@ -103,7 +105,7 @@ make serve                   # http://127.0.0.1:8000
 `make setup` builds the corpus and then **always** verifies it, including when the
 build reported problems — which is exactly when you want the report. (Don't use
 `make corpus && make verify`: the `&&` skips verification precisely in the failing
-case. The separate targets still exist for rebuilding one work at a time.)
+case. The separate targets still exist for re-running either half on its own.)
 
 The build shallow-clones two public-domain editions from GitHub — Project
 Gutenberg's Meditations and Standard Ebooks' Discourses — and parses them. It
@@ -137,14 +139,14 @@ tests the properties that matter rather than trusting a row count:
 - **Coverage, source links, passage text** — per-work counts, a resolvable URL on
   every passage, and nothing empty or truncated.
 
-It exits non-zero if any check fails, and names the work to rebuild.
+It exits non-zero if any check fails, naming the work and what was wrong.
 
 ### Signing off the corpus
 
 Verification proves the corpus is *structurally* sound. It cannot prove that the
-passage stored as `Meditations 4.7` is what Long printed at 4.7 — a parser that
-shifted every section by one would pass all thirteen checks, and every citation
-in that work would be wrong. Only a person comparing text to source can catch
+passage stored as `Meditations 4.7` is what Casaubon printed at 4.7 — a parser
+that shifted every section by one would pass every structural check, and every
+citation in that work would be wrong. Only a person comparing text to source can catch
 that.
 
 ```bash
@@ -160,29 +162,38 @@ Ten minutes, once. Record it in
 
 ### Choosing a model
 
-**The default costs nothing.** Install [Ollama](https://ollama.com), pull a
-model, and run — no account, no API key, no plan:
+Everything else here runs locally and needs no account. But something has to
+read the passages and reason over them, so this is the one choice you have to
+make. **Two of the three routes are free.** `.env.example` walks through all
+three; the short version:
 
-```bash
-ollama pull llama3.1:8b      # then just: make serve
-```
+**1. A free hosted tier — nothing to install.** A free account and key at
+[OpenRouter](https://openrouter.ai), and any model whose name ends in `:free`.
+No card, no plan, and no multi-gigabyte download, so it works on a machine that
+could not run a model itself. The trade is that free tiers rate-limit and your
+text goes to that provider.
 
-Nothing from a model vendor is installed for this path — the local backend is
-plain HTTP against your own machine. The Anthropic SDK is an optional extra
+**2. A model on your own machine — nothing leaves it.** Install
+[Ollama](https://ollama.com), `ollama pull llama3.1:8b`, and run. No account, no
+rate limit, and your situations stay on your disk. Costs a download and some
+RAM: roughly `llama3.1:8b` at 8 GB, `qwen2.5:14b` at 16 GB, `qwen2.5:32b` above
+that. Check [ollama.com/library](https://ollama.com/library) for current names.
+
+**3. Claude — paid.** Set `STOIC_PROVIDER=anthropic` and supply
+`ANTHROPIC_API_KEY` (or an `ant auth login` profile). Billed per token.
+
+Routes 1 and 2 are the same code path: anything speaking the OpenAI
+chat-completions dialect works by changing `STOIC_BASE_URL` and `STOIC_MODEL` —
+OpenRouter, Ollama, LM Studio, llama.cpp's server. Nothing from a model vendor
+is installed for either; the Anthropic SDK is an optional extra
 (`pip install -e ".[anthropic]"`), pulled in by `make install` only so the test
 suite can exercise both backends.
 
-Anything speaking the OpenAI chat-completions dialect works by changing two
-settings: Ollama, LM Studio, llama.cpp's server, or a hosted free tier such as
-OpenRouter. To use Claude instead, set `STOIC_PROVIDER=anthropic` and supply
-`ANTHROPIC_API_KEY` (or an `ant auth login` profile). With no configuration at
-all, a present Anthropic key selects Claude and its absence selects the local
-model; whatever is chosen is named in the UI footer and returned by
-`GET /api/corpus`, so it is never a mystery.
-
-Pick the largest local model your machine will hold — roughly `llama3.1:8b` at
-8 GB, `qwen2.5:14b` at 16 GB, `qwen2.5:32b` above that. Check
-[ollama.com/library](https://ollama.com/library) for current names.
+With no configuration at all, a present Anthropic key selects Claude and its
+absence selects the OpenAI-compatible path. Whatever is chosen is named in the
+UI footer and returned by `GET /api/corpus`, so it is never a mystery — and if
+it cannot be reached, the error says which endpoint refused and what to change,
+rather than reporting it as a failed citation check.
 
 **Why a small model is enough here.** The usual reason not to trust one is that
 it misremembers sources — which is exactly the job it is not doing. Retrieval
@@ -254,7 +265,8 @@ citation format, persona restrictions and verification all follow from that.
   fully auditable — you can always see why a passage came back — but an unusual
   phrasing can miss a relevant passage. It will not invent one; it will say it
   found nothing.
-- **The translations are Victorian.** Long and Gummere are faithful but dated, and
+- **The translations are old.** Casaubon (1634) and Long (1877) are faithful but
+  dated, and
   occasionally a rendering reflects its own century. The link on every citation is
   there so you can judge for yourself.
 - **A verified citation is not an endorsement.** The tool guarantees the passage
@@ -267,12 +279,14 @@ citation format, persona restrictions and verification all follow from that.
 stoic/
   catalog.py      works, authors, canonical citation formats, source locations
   corpus/         SQLite + FTS5 storage and the Passage model
-  ingest/         Wikisource client, HTML→blocks, per-work parsers, build CLI
+  ingest/         edition clones, per-work parsers, build/verify/sample CLI
   providers/      model backends: local (OpenAI-compatible) and Anthropic
   lexicon.py      everyday wording → the vocabulary of the translations
   retrieval.py    BM25 search, diversification, thin-retrieval detection
   citations.py    marker parsing, verification, rendering  ← the guarantee
   personas.py     the philosophers and their per-author work restrictions
+  challenges.py   the daily challenge: forms, themes, non-answer detection
+  cli.py          the `stoic` terminal client
   prompts.py      system prompts
   engine.py       orchestration: retrieve → generate → verify → repair
   server.py       FastAPI: SSE chat endpoint + passage lookup

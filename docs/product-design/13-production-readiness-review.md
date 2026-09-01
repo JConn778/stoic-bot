@@ -2,6 +2,13 @@
 
 Specialist: `production-readiness-review`
 
+> **Status update, 2026-09-01.** A dated record; the verdict and evidence are
+> preserved as written. Three of its five carried conditions have since been
+> met: the UI work was committed and merged green (PR #3), the corpus now
+> builds and verifies anywhere, and its numbering has been cross-checked
+> against both source editions. Test count has moved 115 → 147. Conditions 2
+> (no AT) and 3 (Chromium only) still stand, as do C-5 and C-6.
+
 ## Release unit
 The Stoic-bot **web interface** change set on `claude/stoicism-app-citations-l2bhc5`
 (PR #2 plus this engagement's UI work). **This is not a deployment.** The product
@@ -22,9 +29,9 @@ chain was pointed at.
 |---|---|---|
 | Scope and revision fixed | **Pass** | Branch head `4a24e45` + working tree; change set is 5 files + docs |
 | Requirements traceability | **Conditional** | No written requirements exist. Objectives are hypothesis (ASM-001); decisions trace to DDR-001…005 instead |
-| Automated tests | **Pass** | 115 tests green on Python 3.10, 3.11, 3.12, 3.13 |
+| Automated tests | **Pass** | 115 tests green on Python 3.10, 3.11, 3.12, 3.13 *(now 147)* |
 | Lint / static | **Pass** | pyflakes clean; `node --check` clean |
-| CI | **Pass** (last pushed commit) | Runs 1–3 succeeded; **the UI work in the working tree is not yet on CI** |
+| CI | **Pass** | Runs 1–3 succeeded; the UI work was **since committed and merged green** (PR #3) |
 | Design decisions recorded | **Pass** | `06` — five decision records with rejected alternatives |
 | Component contracts | **Conditional** | `08` — bounded "conditionally ready"; 21/21 rendered checks |
 | Interface content | **Conditional** | `09` — bounded "conditionally ready"; 1 Critical fixed, 2 accepted |
@@ -37,23 +44,23 @@ chain was pointed at.
 | Deployment / rollback | **Not applicable** | No deployment. Rollback is `git revert` |
 | Data / migration | **Not applicable** | No schema or migration in this change set |
 | Operations / support ownership | **Unverified** | No owner or on-call identified; single-user local product |
-| Corpus build verified end to end | **Blocked** | `make setup` has never run against live Wikisource from this environment (ASM-003, GAP-004) |
+| Corpus build verified end to end | ~~**Blocked**~~ **Pass** | Superseded: the build no longer uses Wikisource. `make setup` runs here in ~1s; 1135 passages, 10/10 checks; numbering cross-checked against both source editions (see `16`) |
 | Human approval | **Absent** | No reviewer or approval authority identified. Not assumed |
 
 ## Blockers
 **None for the stated scope** (merge of a local application's UI change set).
 
 ## Conditions carried into the verdict
-1. The UI work is **uncommitted and has not been through CI**. Push and confirm green before merging.
+1. ~~The UI work is **uncommitted and has not been through CI**.~~ **Met** — committed, CI green, merged in PR #3.
 2. **No accessibility conformance claim** may be made — no AT was available, and 4.1.3 is manual-review.
 3. **No cross-browser claim** — Chromium only.
-4. Rendered evidence used **fixture data**. Behaviour with the real corpus is unverified until `make setup` runs on an unrestricted network.
+4. Rendered evidence used **fixture data**. **Partly met** — the real corpus now builds and verifies, so passage lengths are no longer hypothetical; the browser matrix has not yet been re-run against it, and rendered *model* output is still stubbed.
 5. Two content findings (C-5, C-6) are accepted, both pending user evidence that cannot be produced here.
 
 ## Post-release verification plan
-After merging: run `make setup` on an open network, confirm `make verify` passes
-all 13 corpus checks, then re-run the 34-scenario browser matrix against the
-real corpus — long real passages are the most likely source of a layout defect
+After merging: run `make setup`, confirm `make verify` passes all 10 corpus
+checks *(done)*, then re-run the 34-scenario browser matrix against the real
+corpus *(still outstanding)* — long real passages are the most likely source of a layout defect
 the fixtures could not expose.
 
 ## Bounded verdict

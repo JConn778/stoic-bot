@@ -27,30 +27,67 @@ echo
 echo "${bold}Pointing Stoic-bot at Ollama${off}"
 echo
 
-# 1. Is Ollama installed and running? -----------------------------------------
-command -v ollama >/dev/null 2>&1 || fail \
-  "Ollama is not installed. Get it from https://ollama.com then run this again."
-ok "ollama is installed"
+# 1. Is the Ollama SERVER answering? -------------------------------------------
+# Deliberately not `command -v ollama`. The `ollama` command is an optional
+# convenience symlink; declining it is a perfectly reasonable way to keep the
+# install small, and the server still runs. What matters is the port.
+serving() { curl -sf -m 3 http://localhost:11434/api/tags >/dev/null 2>&1; }
 
-if ! curl -sf -m 3 http://localhost:11434/api/tags >/dev/null 2>&1; then
-  echo "${dim}  Ollama is installed but not answering. Starting it…${off}"
-  # The desktop app usually runs it already; this covers a bare CLI install.
-  (ollama serve >/dev/null 2>&1 &)
-  for _ in 1 2 3 4 5 6 7 8 9 10; do
-    curl -sf -m 2 http://localhost:11434/api/tags >/dev/null 2>&1 && break
-    sleep 1
-  done
-  curl -sf -m 2 http://localhost:11434/api/tags >/dev/null 2>&1 || fail \
-    "Could not reach Ollama at localhost:11434. Open the Ollama app, then re-run."
+if ! serving; then
+  if command -v ollama >/dev/null 2>&1; then
+    echo "${dim}  Ollama is installed but not answering. Starting it…${off}"
+    (ollama serve >/dev/null 2>&1 &)
+    for _ in 1 2 3 4 5 6 7 8 9 10; do serving && break; sleep 1; done
+  fi
 fi
-ok "ollama is running on localhost:11434"
+if ! serving; then
+  echo "${red}✗${off} Nothing is answering at localhost:11434."
+  echo
+  echo "  Open the Ollama app (it runs in the menu bar) and wait for it to"
+  echo "  finish starting, then run this again."
+  echo
+  echo "  ${dim}If you have not installed it yet: https://ollama.com${off}"
+  exit 1
+fi
+ok "Ollama is answering on localhost:11434"
 
 # 2. Is the model pulled? ------------------------------------------------------
-if ! ollama list 2>/dev/null | awk 'NR>1 {print $1}' | grep -qx "$MODEL"; then
-  echo "${dim}  $MODEL is not downloaded yet. Pulling it — this is the slow part.${off}"
-  ollama pull "$MODEL" || fail "Could not pull $MODEL. Check the name at https://ollama.com/library"
+# Asked over the API so this works whether or not the CLI symlink exists.
+# Parsed rather than grepped: matching "name":"x" against the raw body depends
+# on the server emitting compact JSON, which is not promised.
+have_model() {
+  curl -sf -m 5 http://localhost:11434/api/tags 2>/dev/null | python3 -c "
+import json, sys
+try:
+    names = {m.get('name','') for m in json.load(sys.stdin).get('models', [])}
+except Exception:
+    sys.exit(1)
+# A tag-less name matches its :latest form, the way ollama itself treats it.
+want = '$MODEL'
+sys.exit(0 if want in names or f'{want}:latest' in names else 1)
+"
+}
+if ! have_model; then
+  echo "${dim}  $MODEL is not downloaded yet. This is the slow part — several GB.${off}"
+  if command -v ollama >/dev/null 2>&1; then
+    ollama pull "$MODEL" || fail "Could not pull $MODEL. Check https://ollama.com/library"
+  else
+    # No CLI: pull over the API and show the status line as it streams.
+    echo "${dim}  (pulling over the API, since the ollama command is not installed)${off}"
+    curl -sN -m 3600 http://localhost:11434/api/pull \
+      -d "{\"name\":\"$MODEL\"}" 2>/dev/null \
+      | tr ',' '\n' | grep --line-buffered '"status"' | tail -1
+    have_model || fail \
+      "Could not pull $MODEL. Check the name at https://ollama.com/library"
+  fi
 fi
 ok "$MODEL is available"
+
+# Models live in ~/.ollama/models, never beside the app bundle, so where you
+# keep the app has no bearing on this several-GB download.
+if [ -d "$HOME/.ollama/models" ]; then
+  echo "${dim}  models are in ~/.ollama/models ($(du -sh "$HOME/.ollama/models" 2>/dev/null | cut -f1))${off}"
+fi
 
 # 3. Write .env ----------------------------------------------------------------
 if [ -f "$ENV_FILE" ]; then

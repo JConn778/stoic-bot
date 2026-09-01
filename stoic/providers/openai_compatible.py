@@ -112,7 +112,14 @@ class OpenAICompatibleProvider:
     def _http_hint(self, exc: urllib.error.HTTPError) -> str:
         detail = ""
         try:
-            detail = exc.read().decode("utf-8", "replace")[:300]
+            body = exc.read().decode("utf-8", "replace")
+            # An error page is markup, not a message. Pasting a wall of HTML
+            # into someone's terminal buries the status code, which is the
+            # part that actually tells them what to do.
+            if "<html" in body[:200].lower():
+                detail = ""
+            else:
+                detail = " ".join(body.split())[:300]
         except Exception:  # noqa: BLE001 - the status code is the useful part
             pass
         if exc.code == 404:

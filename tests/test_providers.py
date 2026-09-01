@@ -162,6 +162,32 @@ def test_rejected_credentials_point_at_the_right_setting():
     assert "STOIC_API_KEY" in str(excinfo.value)
 
 
+def test_an_html_error_page_is_not_pasted_into_the_terminal():
+    """A server that answers with an error PAGE rather than JSON — a proxy, a
+    misconfigured port — would otherwise bury the status code under markup.
+    """
+    class HtmlError(urllib.error.HTTPError):
+        def read(self):
+            return b"<!DOCTYPE HTML>\n<html lang='en'>\n<head><title>Error</title></head>"
+
+    provider = local_provider(opener_raising(HtmlError("url", 501, "Unsupported", {}, None)))
+    message = str(pytest.raises(ProviderError, provider.complete, "s", []).value)
+    assert "501" in message
+    assert "<html" not in message.lower()
+    assert "DOCTYPE" not in message
+
+
+def test_a_json_error_body_is_kept_but_flattened():
+    class JsonError(urllib.error.HTTPError):
+        def read(self):
+            return b'{\n  "error": {\n    "message": "context length exceeded"\n  }\n}'
+
+    provider = local_provider(opener_raising(JsonError("url", 400, "Bad", {}, None)))
+    message = str(pytest.raises(ProviderError, provider.complete, "s", []).value)
+    assert "context length exceeded" in message
+    assert "\n" not in message.split("400")[-1]
+
+
 def test_a_missing_hosted_model_does_not_tell_you_to_pull_it():
     """`ollama pull` is not a thing you can do to openrouter.ai.
 

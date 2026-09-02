@@ -71,6 +71,117 @@ function renderStarters() {
   ).join("");
 }
 
+/* ---------------------------------------------------------------- speech */
+
+// Stoic-bot reads its answers aloud. Nothing here is a model or a service:
+// speechSynthesis is the same machinery that reads a PDF aloud in Preview, it
+// costs nothing, and only voices the browser reports as running on this
+// machine are used - so an answer is never sent anywhere to be spoken.
+//
+// Citation numbers are not read. An audiobook does not read footnotes aloud;
+// the numbers stay on screen, where they can be tapped.
+
+const SPEECH_KEY = "stoic-speak";
+const synth = window.speechSynthesis || null;
+
+// Chrome stops mid-utterance somewhere past a quarter minute of speech, so a
+// long answer is spoken as a run of short ones. Sentence-sized pieces also make
+// Stop feel immediate rather than "at the end of this paragraph".
+const SPEECH_CHUNK = 220;
+
+// A voice per philosopher, so the room sounds like a room. Keyed on speaker id
+// rather than assigned in arrival order, so Epictetus sounds the same tomorrow.
+// Pitch and rate carry the difference when the machine has fewer voices than
+// speakers, which is the common case.
+const VOICE_TUNING = {
+  epictetus: { index: 0, pitch: 0.95, rate: 1.0 },
+  seneca: { index: 1, pitch: 1.06, rate: 0.94 },
+  marcus: { index: 2, pitch: 0.88, rate: 0.9 },
+};
+const DEFAULT_TUNING = { index: 0, pitch: 1, rate: 0.96 };
+
+let speechOn = false;
+let localVoices = [];
+
+try {
+  speechOn = localStorage.getItem(SPEECH_KEY) === "on";
+} catch (error) {
+  speechOn = false; // Private browsing. Not a reason to fail.
+}
+
+function spokenText(text) {
+  // The same reference pattern renderBody turns into buttons, taken out along
+  // with the space before it, so "as he wrote [1]." is not read as
+  // "as he wrote ."
+  return text.replace(/\s*\[\d+\]/g, "").replace(/[ \t]{2,}/g, " ").trim();
+}
+
+function speechChunks(text) {
+  const pieces = [];
+  for (const paragraph of spokenText(text).split(/\n\s*\n/)) {
+    let rest = paragraph.replace(/\s+/g, " ").trim();
+    while (rest.length > SPEECH_CHUNK) {
+      const head = rest.slice(0, SPEECH_CHUNK);
+      const sentence = Math.max(
+        head.lastIndexOf(". "), head.lastIndexOf("? "), head.lastIndexOf("! ")
+      );
+      // Prefer a sentence end, but not one so early it leaves a stub.
+      const cut = sentence > 60 ? sentence + 1 : head.lastIndexOf(" ");
+      if (cut <= 0) break;
+      pieces.push(rest.slice(0, cut).trim());
+      rest = rest.slice(cut).trim();
+    }
+    if (rest) pieces.push(rest);
+  }
+  return pieces.filter(Boolean);
+}
+
+function refreshVoices() {
+  // localService is the browser stating that a voice synthesises here. Some
+  // browsers list network-backed voices alongside the local ones, and those
+  // would send the answer away to be read. A check, not a hope - the same
+  // posture as verifying a citation rather than trusting it.
+  localVoices = (synth ? synth.getVoices() || [] : []).filter(
+    (voice) => voice.localService && /^en(-|_|$)/i.test(voice.lang)
+  );
+  updateSpeechToggle();
+}
+
+function updateSpeechToggle() {
+  const button = document.getElementById("speak");
+  if (!button) return;
+  // No local voice means the only way to speak would be to send the text
+  // somewhere. Then the feature is simply not offered.
+  const usable = Boolean(synth) && localVoices.length > 0;
+  button.hidden = !usable;
+  if (!usable) {
+    speechOn = false;
+    return;
+  }
+  button.setAttribute("aria-pressed", String(speechOn));
+  button.title = speechOn
+    ? "Answers are read aloud"
+    : "Answers are shown, not spoken";
+}
+
+function say(payload) {
+  if (!speechOn || !synth || !localVoices.length || !payload.text) return;
+  const tuning = VOICE_TUNING[payload.speaker_id] || DEFAULT_TUNING;
+  const voice = localVoices[tuning.index % localVoices.length];
+  for (const chunk of speechChunks(payload.text)) {
+    const utterance = new SpeechSynthesisUtterance(chunk);
+    utterance.voice = voice;
+    utterance.pitch = tuning.pitch;
+    utterance.rate = tuning.rate;
+    // The platform queues these, so the room speaks in turn rather than at once.
+    synth.speak(utterance);
+  }
+}
+
+function hush() {
+  if (synth) synth.cancel();
+}
+
 /* ------------------------------------------------------------- rendering */
 
 function renderBody(text, turnId, citations) {
@@ -151,6 +262,7 @@ function addAnswer(payload, kind) {
   thread.appendChild(el);
   scrollToEnd();
 
+  say(payload);
   if (payload.closed) closeConversation();
   return citations.length;
 }
@@ -221,6 +333,7 @@ function closeConversation() {
 }
 
 function startOver() {
+  hush();
   closed = false;
   challenge = null;
   history = [];
@@ -289,6 +402,7 @@ async function openCitation(turnId, n) {
    the rail — where "I have nothing to bring" already lives — and the composer
    then answers the challenge until it is let go. */
 async function startChallenge() {
+  hush();
   if (busy || closed) return;
   busy = true;
   const generation = ++statusGeneration;
@@ -332,6 +446,7 @@ async function startChallenge() {
 }
 
 async function answerChallenge(reply) {
+  hush();
   if (busy || closed) return;
   busy = true;
   const generation = ++statusGeneration;
@@ -417,6 +532,7 @@ async function readEvents(response, onEvent) {
 
 async function ask(question) {
   if (busy || closed) return;
+  hush();
   busy = true;
   const generation = ++statusGeneration;
   sendButton.disabled = true;
@@ -527,6 +643,7 @@ input.addEventListener("keydown", (event) => {
 document.addEventListener("click", (event) => {
   if (event.target.closest("#cancel")) {
     if (inFlight) inFlight.abort();
+    hush();
     return;
   }
   if (event.target.closest(".restart")) {
@@ -557,11 +674,25 @@ document.addEventListener("click", (event) => {
   if (cite) openCitation(cite.dataset.turn, cite.dataset.n);
 });
 
+document.getElementById("speak").addEventListener("click", () => {
+  speechOn = !speechOn;
+  if (!speechOn) hush();
+  try {
+    localStorage.setItem(SPEECH_KEY, speechOn ? "on" : "off");
+  } catch (error) {
+    // Nothing to do: the choice simply will not survive a reload.
+  }
+  updateSpeechToggle();
+});
+
 document.getElementById("drawer-close").addEventListener("click", () => drawer.close());
 
 /* --------------------------------------------------------------- startup */
 
 renderStarters();
+
+refreshVoices();
+if (synth) synth.addEventListener("voiceschanged", refreshVoices);
 
 fetch("/api/corpus")
   .then((r) => r.json())

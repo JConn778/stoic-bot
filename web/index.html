@@ -58,6 +58,12 @@
   <form id="composer" class="composer">
     <label class="visually-hidden" for="input">Your message</label>
     <textarea id="input" rows="1" placeholder="What are you working through?" required></textarea>
+    <!-- Hidden until a voice that speaks on this machine is available; there is
+         no fallback to a network voice. -->
+    <button type="button" class="speak" id="speak" aria-pressed="false" hidden>
+      <span class="visually-hidden">Read answers aloud</span>
+      <span aria-hidden="true">Speak</span>
+    </button>
     <button type="submit" id="send">Ask</button>
   </form>
 

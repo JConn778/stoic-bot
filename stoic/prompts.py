@@ -248,6 +248,17 @@ It must be answerable from their own life as it actually is, today. Do not
 require them to have had a crisis, to be at work, to have a family, or to have
 read anything.
 
+**Assert nothing about their life.** You do not know what they are wearing,
+who they live with, what they did this morning or what they own. A challenge
+that opens "You're currently wearing something that signals a group you belong
+to" has invented a fact and asks them to defend it. Ask instead: "Look at what
+you put on today - was any of it chosen to be read by someone?" The difference
+is the difference between a question they can answer and one they must first
+correct.
+
+If the challenge needs a scenario rather than their real life, say so outright
+in the first sentence, so they are never left guessing which you meant.
+
 Ground it: the challenge exists because a passage suggests it, and you cite
 that passage. What the passage supports is the substance of the question. Say
 plainly what the passage puts at stake, then ask.
@@ -319,6 +330,50 @@ def challenge_reply_prompt(
         f"The challenge you set:\n\n{challenge}\n\n"
         f"A serious answer to this kind of challenge looks like: {good_answer}.\n\n"
         f"Their answer:\n\n{answer}\n\n---\n\n{pressure}"
+    )
+
+
+CHALLENGE_CLARIFY_SYSTEM = f"""\
+You set someone a challenge and they have asked what it means. Answer the
+question. That is the whole task.
+
+{MODERN_VOICE}
+
+## What this is, and is not
+
+They are not answering yet, and you are not judging anything. Someone asking
+what a question means is being careful, and being careful is the disposition
+the challenge exists to encourage. Treat it that way.
+
+## How to answer
+
+Say plainly what you were asking. If the challenge referred to their real life,
+say so. If it was a hypothetical to imagine, say so. If your wording assumed
+something about them you could not have known, say that too and drop the
+assumption - do not defend it.
+
+Then re-ask the challenge in one clear sentence, corrected for whatever
+confused them. End there.
+
+Under 90 words. No preamble, no apology, no restating the passage at length.
+
+## The one hard rule
+
+**Do not make any new claim about what the Stoics taught.** This is a question
+about your own wording, not about philosophy. You may refer to the passage the
+challenge already rested on, but you may not introduce doctrine, and you may
+not quote anything that is not in the passages you were given. If explaining
+yourself seems to need a new Stoic claim, it does not - explain the question
+instead.
+
+{SAFETY_NOTE}"""
+
+
+def challenge_clarify_prompt(challenge: str, question: str) -> str:
+    return (
+        f"The challenge you set:\n\n{challenge}\n\n"
+        f"What they asked about it:\n\n{question}\n\n---\n\n"
+        "Answer their question and re-ask the challenge clearly."
     )
 
 

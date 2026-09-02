@@ -121,8 +121,18 @@ class StoicEngine:
         speaker_id: str,
         effort: str = "high",
         may_close: bool = False,
+        require_citations: bool = True,
     ) -> Answer:
-        """Generate, verify against the corpus, and repair once if needed."""
+        """Generate, verify against the corpus, and repair once if needed.
+
+        `require_citations=False` relaxes only the demand that the answer cite
+        something. Every other check still runs: a passage id that was not
+        supplied, and a quotation that is not verbatim in the passage it is
+        attributed to, are still hard failures. It is for turns that are not
+        claims about Stoic thought at all — explaining what a question meant —
+        where insisting on a citation would force the model to attach one to a
+        sentence that is not making a philosophical claim.
+        """
         messages: list[dict] = [
             {"role": t.role, "content": t.content} for t in history
         ]
@@ -155,6 +165,7 @@ class StoicEngine:
                 raw,
                 allowed,
                 corpus_has=self._corpus_ids_for(citations.extract_markers(raw)),
+                require_citations=require_citations,
             )
             last_result = result
             if result.ok:
@@ -238,6 +249,43 @@ class StoicEngine:
         so the count can rise and the cap in `stoic.challenges` can be honoured.
         """
         form = next((f for f in challenges.FORMS if f.id == form_id), challenges.FORMS[0])
+
+        # A question ABOUT the challenge is neither an answer nor a refusal to
+        # give one, and judging it as either is wrong. Someone who does not yet
+        # know what is being asked cannot answer it, and the previous behaviour
+        # ran their question through a pipeline that requires every claim to be
+        # traceable to a passage — so "what do you mean?" was withheld as
+        # ungrounded, which it is, because it is not a claim at all.
+        #
+        # Answering it does not weaken the guarantee. Verification still runs:
+        # a fabricated passage id or an invented quotation is still rejected.
+        # Only the requirement to cite is lifted, because explaining your own
+        # wording is not a claim about Stoic thought and should not pretend to
+        # be one. The prompt forbids introducing doctrine here.
+        if challenges.is_clarifying_question(reply):
+            theme_query = challenges.query_for_theme(theme or "") if theme else None
+            if theme_query is None:
+                _, _, theme_query = challenges.for_date()
+            found = retrieval.retrieve(
+                self.store, theme_query, limit=self.settings.passages_per_query
+            )
+            answer = self._generate_verified(
+                system=prompts.CHALLENGE_CLARIFY_SYSTEM,
+                user_content=(
+                    prompts.sources_block(
+                        retrieval.format_sources_block(found.hits), thin=False
+                    )
+                    + "\n\n---\n\n"
+                    + prompts.challenge_clarify_prompt(challenge, reply)
+                ),
+                history=(),
+                allowed=found.passages,
+                speaker="Today's challenge",
+                speaker_id="challenge",
+                require_citations=False,
+            )
+            # Not a press: the challenge is still unanswered and still open.
+            return answer, False
 
         # An outright non-answer is answered without spending a model call.
         # This is deliberately narrow: a short reply can be an excellent one.

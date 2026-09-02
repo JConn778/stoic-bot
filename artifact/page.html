@@ -1,0 +1,987 @@
+<title>Stoic-bot</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600&family=EB+Garamond:ital,wght@0,400;0,500;1,400&family=IBM+Plex+Mono:wght@400;500&display=swap">
+
+<style>
+/* ------------------------------------------------------------------ tokens
+   Iron gall ink: the ink these texts were actually written with. Fresh it is
+   blue-black, aged it browns. Hence the accent and the citation sigla.
+   Rubric red is reserved for one thing only: an answer that was withheld. */
+:root{
+  --paper:#F2F1ED;
+  --leaf:#FBFAF7;
+  --sunk:#EAE8E2;
+  --ink:#1B1D22;
+  --ink-soft:#55585F;
+  --ink-faint:#696C73;
+  --rule:#D9D6CE;
+  --rule-firm:#B9B5AB;
+  --gall:#33475F;
+  --gall-soft:#E4E8ED;
+  --on-gall:#F7F6F3;
+  --aged:#6F5738;
+  --rubric:#A3352C;
+  --rubric-soft:#F6E7E4;
+  --focus:#33475F;
+
+  --step-0:1rem;
+  --step-1:1.125rem;
+  --step-2:1.375rem;
+  --step-3:1.75rem;
+  --sans:"Archivo",ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;
+  --serif:"EB Garamond",Iowan Old Style,Palatino,"Times New Roman",serif;
+  --mono:"IBM Plex Mono",ui-monospace,SFMono-Regular,Menlo,monospace;
+}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme="light"]){
+    --paper:#15171A;
+    --leaf:#1D2024;
+    --sunk:#101215;
+    --ink:#E8E6E0;
+    --ink-soft:#A8ABB2;
+    --ink-faint:#8E9199;
+    --rule:#2E3238;
+    --rule-firm:#454A52;
+    --gall:#8FB0D4;
+    --gall-soft:#222A35;
+    --on-gall:#12161C;
+    --aged:#C4A57C;
+    --rubric:#E7938A;
+    --rubric-soft:#2C1D1C;
+    --focus:#8FB0D4;
+  }
+}
+:root[data-theme="dark"]{
+  --paper:#15171A; --leaf:#1D2024; --sunk:#101215;
+  --ink:#E8E6E0; --ink-soft:#A8ABB2; --ink-faint:#8E9199;
+  --rule:#2E3238; --rule-firm:#454A52;
+  --gall:#8FB0D4; --gall-soft:#222A35; --on-gall:#12161C;
+  --aged:#C4A57C; --rubric:#E7938A; --rubric-soft:#2C1D1C;
+  --focus:#8FB0D4;
+}
+
+*{box-sizing:border-box}
+body{
+  margin:0; background:var(--paper); color:var(--ink);
+  font-family:var(--sans); font-size:var(--step-0); line-height:1.55;
+  -webkit-text-size-adjust:100%;
+}
+:focus-visible{outline:2px solid var(--focus); outline-offset:2px; border-radius:2px}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+
+.wrap{
+  max-width:44rem; margin:0 auto; padding:0 1.15rem;
+  min-height:100dvh; display:flex; flex-direction:column;
+}
+
+/* ------------------------------------------------------------------ head */
+header{padding:2rem 0 1rem}
+.mark{
+  font-family:var(--mono); font-size:.7rem; letter-spacing:.13em;
+  text-transform:uppercase; color:var(--aged); margin-bottom:.5rem;
+}
+h1{
+  font-family:var(--serif); font-weight:500; font-size:var(--step-3);
+  margin:0; line-height:1.1; letter-spacing:-.01em; text-wrap:balance;
+}
+.standfirst{
+  font-family:var(--serif); font-size:var(--step-1); color:var(--ink-soft);
+  margin:.35rem 0 0; font-style:italic;
+}
+
+/* modes: native radios in a fieldset, so the semantics are real */
+.modes{border:0; margin:1.35rem 0 0; padding:0; display:flex; gap:.5rem}
+.modes legend{position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%)}
+.mode{flex:1}
+.mode input{position:absolute; opacity:0; width:0; height:0}
+.mode span{
+  display:block; padding:.6rem .7rem; cursor:pointer;
+  border:1px solid var(--rule-firm); border-radius:3px;
+  background:var(--leaf); color:var(--ink-soft);
+  font-size:.86rem; font-weight:500; text-align:center;
+}
+.mode input:checked + span{
+  background:var(--gall-soft); color:var(--ink);
+  border-color:var(--gall); box-shadow:inset 0 0 0 1px var(--gall);
+}
+.mode input:focus-visible + span{outline:2px solid var(--focus); outline-offset:2px}
+
+/* ------------------------------------------------------------------ thread */
+main{flex:1; padding:1.5rem 0 .5rem}
+.turn{margin:0 0 2rem}
+.you{
+  background:var(--sunk); border-left:2px solid var(--rule-firm);
+  padding:.7rem .85rem; border-radius:0 3px 3px 0;
+  font-size:.95rem; color:var(--ink-soft);
+  overflow-wrap:anywhere;
+}
+.voice{margin-top:1.5rem}
+.speaker{
+  font-family:var(--mono); font-size:.7rem; letter-spacing:.11em;
+  text-transform:uppercase; color:var(--aged); margin-bottom:.4rem;
+}
+.said{
+  font-family:var(--serif); font-size:1.22rem; line-height:1.58;
+  overflow-wrap:anywhere;
+}
+.said p{margin:0 0 .85rem}
+.said p:last-child{margin-bottom:0}
+
+/* the apparatus: a hairline rule, then the loci, as in a critical edition */
+.apparatus{
+  margin-top:.9rem; padding-top:.55rem; border-top:1px solid var(--rule);
+  display:flex; flex-wrap:wrap; gap:.4rem; align-items:baseline;
+}
+.apparatus-label{
+  font-family:var(--mono); font-size:.65rem; letter-spacing:.1em;
+  text-transform:uppercase; color:var(--ink-faint); margin-right:.15rem;
+}
+.locus{
+  font-family:var(--mono); font-size:.75rem;
+  background:none; border:1px solid var(--rule-firm); border-radius:2px;
+  color:var(--aged); padding:.2rem .45rem; cursor:pointer;
+}
+.locus:hover{border-color:var(--aged); background:var(--leaf)}
+
+/* a citation marker inside the prose */
+.cite{
+  font-family:var(--mono); font-size:.72em; vertical-align:.25em;
+  background:none; border:0; padding:0 .1em; cursor:pointer;
+  color:var(--gall); text-decoration:underline; text-underline-offset:.25em;
+  text-decoration-thickness:1px;
+}
+
+.withheld{
+  border-left:2px solid var(--rubric); background:var(--rubric-soft);
+  padding:.8rem .95rem; border-radius:0 3px 3px 0;
+}
+.withheld .speaker{color:var(--rubric)}
+.withheld .said{font-size:1.05rem}
+
+.status{
+  font-family:var(--mono); font-size:.75rem; color:var(--ink-faint);
+  letter-spacing:.04em;
+}
+.status::after{content:"…"; animation:dots 1.4s steps(4,end) infinite}
+@keyframes dots{0%{content:""}25%{content:"."}50%{content:".."}75%{content:"..."}}
+
+/* ------------------------------------------------------------------ opening */
+.opening{font-family:var(--serif); font-size:var(--step-1); color:var(--ink-soft)}
+
+/* ------------------------------------------------------------------ composer */
+.dock{position:sticky; bottom:0; background:var(--paper); padding-bottom:.9rem}
+.dock::before{
+  content:""; display:block; height:1.5rem;
+  background:linear-gradient(to bottom,transparent,var(--paper));
+  margin-bottom:.2rem;
+}
+.rail{display:flex; gap:.4rem; overflow-x:auto; padding-bottom:.55rem; scrollbar-width:thin}
+.rail button{
+  flex:0 0 auto; white-space:nowrap; cursor:pointer;
+  border:1px solid var(--rule-firm); border-radius:999px;
+  background:var(--leaf); color:var(--ink-soft);
+  padding:.4rem .8rem; font-size:.82rem; font-family:inherit;
+}
+.rail button:hover{border-color:var(--gall); color:var(--ink)}
+.rail .primary{
+  background:var(--gall-soft); border-color:var(--gall);
+  color:var(--ink); font-weight:500;
+}
+.composer{display:flex; gap:.5rem}
+.composer textarea{
+  flex:1; resize:none; font:inherit; color:var(--ink);
+  background:var(--leaf); border:1px solid var(--rule-firm);
+  border-radius:3px; padding:.65rem .75rem; max-height:9rem;
+  /* Two lines: at 390px the placeholder wraps, and a one-line box clips it. */
+  min-height:4.4rem; line-height:1.4;
+}
+.composer textarea::placeholder{color:var(--ink-faint)}
+.send{
+  background:var(--gall); color:var(--on-gall); border:1px solid var(--gall);
+  border-radius:3px; padding:0 1.05rem; font:inherit; font-weight:600;
+  cursor:pointer; align-self:stretch;
+}
+.send:disabled{opacity:.5; cursor:not-allowed}
+.ghost{
+  background:var(--leaf); color:var(--ink-soft); border:1px solid var(--rule-firm);
+  border-radius:3px; padding:0 .8rem; font:inherit; cursor:pointer;
+}
+
+footer{
+  border-top:1px solid var(--rule); padding:.85rem 0 1.6rem;
+  font-size:.78rem; color:var(--ink-faint); line-height:1.5;
+}
+footer b{color:var(--ink-soft); font-weight:500}
+
+/* ------------------------------------------------------------------ panel */
+dialog{
+  border:1px solid var(--rule-firm); border-radius:4px; padding:0;
+  background:var(--leaf); color:var(--ink);
+  max-width:34rem; width:calc(100% - 2rem); margin:auto;
+}
+dialog::backdrop{background:rgba(12,14,17,.55)}
+.panel-head{
+  display:flex; justify-content:space-between; align-items:flex-start;
+  gap:1rem; padding:1rem 1.1rem .6rem; border-bottom:1px solid var(--rule);
+}
+.panel-ref{font-family:var(--mono); font-size:.9rem; color:var(--aged)}
+.panel-meta{font-size:.76rem; color:var(--ink-faint); margin-top:.15rem}
+.panel-body{
+  padding:1rem 1.1rem; font-family:var(--serif); font-size:1.14rem;
+  line-height:1.6; max-height:52vh; overflow-y:auto; overflow-wrap:anywhere;
+}
+.panel-foot{padding:0 1.1rem 1.1rem}
+.panel-foot a{color:var(--gall); font-size:.82rem}
+.x{
+  background:none; border:0; color:var(--ink-faint); cursor:pointer;
+  font-size:1.4rem; line-height:1; padding:.1rem .3rem; font-family:var(--sans);
+}
+
+.retry-bar{margin-top:.7rem}
+.retry-bar .ghost{padding:.45rem .9rem; font-size:.85rem}
+
+.closed-note{
+  display:flex; flex-wrap:wrap; gap:.7rem; align-items:center;
+  border-top:1px solid var(--rule-firm); margin-top:1.5rem; padding-top:.9rem;
+  font-size:.84rem; color:var(--ink-faint);
+}
+.closed-note span{flex:1; min-width:12rem}
+.closed-note .ghost{padding:.4rem .8rem}
+
+.sr{position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%)}
+</style>
+
+<div class="wrap">
+  <header>
+    <div class="mark">Grounded in 1,135 passages</div>
+    <h1>Stoic-bot</h1>
+    <p class="standfirst">Every claim traced to a passage you can open.</p>
+
+    <fieldset class="modes">
+      <legend>How the philosophers answer</legend>
+      <label class="mode">
+        <input type="radio" name="mode" value="counsel" checked>
+        <span>Counsel<br><small>One voice</small></span>
+      </label>
+      <label class="mode">
+        <input type="radio" name="mode" value="room">
+        <span>The room<br><small>Each in turn</small></span>
+      </label>
+    </fieldset>
+  </header>
+
+  <main id="thread" aria-live="off">
+    <p class="opening" id="opening">Bring a situation, a decision, or a concept you want taken apart. If you
+    have nothing to bring, take today&rsquo;s challenge instead.</p>
+  </main>
+
+  <div class="dock">
+    <div class="rail" id="rail"></div>
+    <form class="composer" id="composer">
+      <label class="sr" for="q">What are you working through?</label>
+      <textarea id="q" rows="1" placeholder="What are you working through?"></textarea>
+      <button class="send" id="send" type="submit">Ask</button>
+    </form>
+    <p class="sr" role="status" id="live"></p>
+  </div>
+
+  <footer id="foot"></footer>
+</div>
+
+<dialog id="panel">
+  <div class="panel-head">
+    <div>
+      <div class="panel-ref" id="panel-ref"></div>
+      <div class="panel-meta" id="panel-meta"></div>
+    </div>
+    <button class="x" id="panel-x" aria-label="Close passage">&times;</button>
+  </div>
+  <div class="panel-body" id="panel-body"></div>
+  <div class="panel-foot"><a id="panel-src" target="_blank" rel="noopener">Open the source edition &nearr;</a></div>
+</dialog>
+
+<script type="application/json" id="data">__DATA__</script>
+<script>
+"use strict";
+const D = JSON.parse(document.getElementById("data").textContent);
+const P = D.passages;
+const byId = new Map(P.map(p => [p.id, p]));
+
+/* ============================================================== text utils
+   Ports of stoic/textutil.py. normFor is what makes a quotation check
+   meaningful: it collapses the several dash and quote characters that differ
+   between a 1634 printing and a model's output, so a real quotation matches
+   and an invented one still does not. */
+const STOP = new Set(D.stopwords);
+const WORD = /[a-z][a-z'-]*/gi;
+
+function normFor(s){
+  return s.normalize("NFKD")
+    .replace(/[‘’]/g,"'").replace(/[“”]/g,'"')
+    .replace(/[‐-―]/g,"-")
+    .toLowerCase().replace(/[^a-z0-9\s]/g," ")
+    .replace(/\s+/g," ").trim();
+}
+function contentWords(s){
+  return (s.toLowerCase().match(WORD) || []).filter(w => !STOP.has(w) && w.length > 2);
+}
+
+/* Lexicon expansion — stoic/lexicon.py. Only these endings count as the same
+   word; a looser prefix rule fires "control" on "kubernetes controller". */
+const INFLECTIONS = ["","s","d","ed","es","ing","ly"];
+const LEX = D.lexicon.map(([triggers, vocab]) => {
+  const set = new Set();
+  for (const t of triggers) for (const suf of INFLECTIONS) set.add(t + suf);
+  return {set, vocab};
+});
+function expand(query){
+  const words = contentWords(query);
+  const out = words.slice(), seen = new Set(words);
+  for (const {set, vocab} of LEX){
+    if (!words.some(w => set.has(w))) continue;
+    for (const term of vocab) for (const tok of term.split(" ")){
+      if (!seen.has(tok)){ seen.add(tok); out.push(tok); }
+    }
+  }
+  return out;
+}
+
+/* ================================================================== BM25
+   The Python side uses SQLite FTS5's bm25(). This is the same ranking
+   function over the same passages, built once at load. */
+const K1 = 1.2, B = 0.75;
+const df = new Map(), postings = new Map();
+let avgdl = 0;
+{
+  const lens = [];
+  P.forEach((p, i) => {
+    const toks = (p.text.toLowerCase().match(WORD) || []);
+    lens.push(toks.length);
+    const tf = new Map();
+    for (const t of toks) tf.set(t, (tf.get(t) || 0) + 1);
+    for (const [t, n] of tf){
+      if (!postings.has(t)) postings.set(t, []);
+      postings.get(t).push([i, n]);
+      df.set(t, (df.get(t) || 0) + 1);
+    }
+  });
+  avgdl = lens.reduce((a, b) => a + b, 0) / lens.length;
+  P.forEach((p, i) => { p._len = lens[i]; });
+}
+function bm25(terms, workIds, limit){
+  const N = P.length, scores = new Map();
+  const allow = workIds ? new Set(workIds) : null;
+  // An empty restriction means "no works are permitted", not "no restriction".
+  if (allow && allow.size === 0) return [];
+  for (const term of new Set(terms)){
+    const post = postings.get(term);
+    if (!post) continue;
+    const idf = Math.log(1 + (N - df.get(term) + 0.5) / (df.get(term) + 0.5));
+    for (const [i, freq] of post){
+      const p = P[i];
+      if (allow && !allow.has(p.w)) continue;
+      const denom = freq + K1 * (1 - B + B * p._len / avgdl);
+      scores.set(i, (scores.get(i) || 0) + idf * (freq * (K1 + 1)) / denom);
+    }
+  }
+  return [...scores.entries()]
+    .sort((a, b) => b[1] - a[1]).slice(0, limit)
+    .map(([i, s]) => ({p: P[i], score: s}));
+}
+
+/* diversify — stoic/retrieval.py. Keeps one work from filling the context. */
+function diversify(hits, limit, maxPerLocus = 2, maxPerWork = 9){
+  const perLocus = new Map(), perWork = new Map(), kept = [], over = [];
+  for (const h of hits){
+    const lk = h.p.w + "|" + h.p.l;
+    if ((perLocus.get(lk) || 0) >= maxPerLocus || (perWork.get(h.p.w) || 0) >= maxPerWork){
+      over.push(h); continue;
+    }
+    perLocus.set(lk, (perLocus.get(lk) || 0) + 1);
+    perWork.set(h.p.w, (perWork.get(h.p.w) || 0) + 1);
+    kept.push(h);
+    if (kept.length >= limit) return kept;
+  }
+  for (const h of over){ if (kept.length >= limit) break; kept.push(h); }
+  return kept;
+}
+
+const RELEVANCE_FLOOR = 0.35;
+function retrieve(query, workIds, limit = 8){
+  const own = contentWords(query), wide = expand(query);
+  const merged = new Map();
+  for (const [terms, weight] of [[own, 1.0], [wide, 0.85]]){
+    if (!terms.length) continue;
+    for (const h of bm25(terms, workIds, limit * 4)){
+      const s = h.score * weight, prev = merged.get(h.p.id);
+      if (!prev || s > prev.score) merged.set(h.p.id, {p: h.p, score: s});
+    }
+  }
+  const ranked = [...merged.values()].sort((a, b) => b.score - a.score);
+  return {
+    hits: diversify(ranked, limit),
+    thin: !ranked.length || (wide.length <= own.length && ranked[0].score < RELEVANCE_FLOOR),
+  };
+}
+
+function sourcesBlock(hits){
+  return hits.map(({p}) => {
+    const w = D.works[p.w], a = D.authors[p.a];
+    return `[[${p.id}]] ${p.ref} — ${a.name} (tr. ${w.translator}, ${w.year})\n${p.text}`;
+  }).join("\n\n");
+}
+
+/* ========================================================== the guarantee
+   Port of stoic/citations.py. The model is told to cite; this checks. A
+   marker naming a passage that was not retrieved, or a quotation whose words
+   are not in the passage it is attributed to, is a hard violation. */
+const MARKER = /\[\[([a-z_]+:[0-9]+(?:\.[0-9]+)*(?:\/[0-9]+)?)\]\]/g;
+const LOOSE_ID = /\[\[?\s*([a-z_]+)\s*:\s*([0-9]+(?:\.[0-9]+)*(?:\/[0-9]+)?)\s*\]?\]/gi;
+const LOOSE_LABEL = /\[\[?\s*([A-Z][A-Za-z.' ]{2,30}?)\s+([0-9]+(?:\.[0-9]+)*)\s*\]?\]/g;
+const QUOTE = /["“]([^"“”]{12,600})["”]/g;
+const MIN_QUOTED_WORDS = 6, UNCITED_PARAGRAPH_WORDS = 28;
+
+/* Rewrites near-miss syntax, but ONLY when the result names a passage that was
+   actually supplied. Leniency can produce a candidate, never permission. */
+function normalizeMarkers(text, allowed){
+  if (!allowed.size) return text;
+  const byLabel = new Map([...allowed.values()].map(p => [p.ref.toLowerCase(), p.id]));
+  text = text.replace(LOOSE_ID, (m, w, l) => {
+    const c = `${w.toLowerCase()}:${l}`;
+    return allowed.has(c) ? `[[${c}]]` : m;
+  });
+  return text.replace(LOOSE_LABEL, (m, label, num) => {
+    const id = byLabel.get(`${label.trim()} ${num}`.toLowerCase());
+    return id ? `[[${id}]]` : m;
+  });
+}
+
+function validate(text, allowed, requireCitations = true){
+  text = normalizeMarkers(text, allowed);
+  const violations = [], cited = [], bad = new Set(), seen = new Set();
+  for (const m of text.matchAll(MARKER)){
+    const id = m[1];
+    if (seen.has(id)) continue;
+    seen.add(id);
+    if (allowed.has(id)){ cited.push(id); continue; }
+    bad.add(id);
+    violations.push({hard: true, detail: byId.has(id)
+      ? `You cited [[${id}]], which exists but was not among the passages retrieved for this turn. You may only cite passages from the SOURCES block.`
+      : `You cited [[${id}]], which does not exist in the corpus. Remove it.`});
+  }
+  // Citation-shaped text that survived normalisation names a passage that was
+  // not supplied. Unflagged it would simply vanish from the rendered answer,
+  // turning a bad citation into an invisible one.
+  for (const m of text.matchAll(LOOSE_ID)){
+    const c = `${m[1].toLowerCase()}:${m[2]}`;
+    if (allowed.has(c) || bad.has(c)) continue;
+    bad.add(c);
+    violations.push({hard: true, detail:
+      `You wrote ${m[0]}, which does not name a passage from this turn's SOURCES block. Cite only what you were given, using the exact [[work:locus]] form.`});
+  }
+  // Quotations must appear verbatim in some passage the model was given.
+  const hay = [...allowed.values()].map(p => normFor(p.text));
+  for (const m of text.matchAll(QUOTE)){
+    const quote = m[1].trim();
+    if (quote.split(/\s+/).length < MIN_QUOTED_WORDS) continue;
+    const needle = normFor(quote);
+    if (!hay.some(h => h.includes(needle))){
+      violations.push({hard: true, detail:
+        `You put quotation marks around "${quote.slice(0,90)}…", but that wording does not appear in any supplied passage. Either quote the passage exactly or paraphrase without quotes.`});
+    }
+  }
+  if (requireCitations){
+    for (const para of text.split(/\n\s*\n/).map(s => s.trim()).filter(Boolean)){
+      if (para.split(/\s+/).length < UNCITED_PARAGRAPH_WORDS) continue;
+      if (/\[\[[a-z_]+:[0-9]/.test(para)) continue;
+      if (para.trimEnd().endsWith("?")) continue;
+      const low = para.toLowerCase();
+      if (["surviving","do not address","does not address","no passage","cannot ground","outside what","?"].some(h => low.includes(h))) continue;
+      violations.push({hard: false, detail:
+        `This paragraph states a Stoic position with no citation: "${para.slice(0,110)}…". Cite the passage it rests on or cut it.`});
+    }
+    if (!cited.length && text.split(/\s+/).length > 40){
+      violations.push({hard: true, detail: "The answer cited no passages at all."});
+    }
+  }
+  return {text, violations, cited, ok: !violations.some(v => v.hard)};
+}
+
+function repairInstructions(v){
+  return ["Your previous answer failed verification against the corpus. Fix every point below and reply with the corrected answer only.",
+    ...v.violations.map(x => "- " + x.detail),
+    "Cite only the passage ids supplied in this turn's SOURCES block, quote only wording that appears verbatim in those passages, and drop any claim you cannot ground in them."
+  ].join("\n");
+}
+
+/* ==================================================================== model */
+let sample = null;
+const useCap = (name) =>
+  (typeof claude === "object" && claude && typeof claude.use === "function")
+    ? claude.use(name) : Promise.resolve(null);
+useCap("sample").then(s => {
+  sample = s;
+  if (!s) note("This page could not reach a model, so it cannot generate an answer. The corpus and the passage links still work.");
+});
+
+const wait = ms => new Promise(r => setTimeout(r, ms));
+
+async function ask(system, sources, userText){
+  if (!sample) throw {code: "not_granted", message: "no model"};
+  const content = `${system}\n\nSOURCES\n${sources}\n\n---\n${userText}`;
+  // Deliberately NOT streamed: unverified text is exactly what this project
+  // exists to keep off the screen.
+  //
+  // One backoff on rate_limited, then give up and let the caller offer a
+  // retry. Backing off once is not looping: a page that retried on a timer
+  // would keep spending the viewer's quota while they watched.
+  try{
+    const {text} = await sample(content, {modelTier: "default", cache: false});
+    return text;
+  } catch(e){
+    if (e && e.code === "rate_limited"){
+      await wait(6000);
+      const {text} = await sample(content, {modelTier: "default", cache: false});
+      return text;
+    }
+    throw e;
+  }
+}
+
+/* One generation, then at most one repair round naming each specific failure,
+   then the answer is withheld. Same shape as stoic/engine.py. */
+async function grounded(system, hits, userText, requireCitations = true){
+  const allowed = new Map(hits.map(h => [h.p.id, h.p]));
+  const sources = sourcesBlock(hits);
+  let raw = await ask(system, sources, userText);
+  let closing = raw.includes(D.prompts.closeSentinel);
+  let v = validate(raw.split(D.prompts.closeSentinel).join("").trim(), allowed, requireCitations);
+  if (!v.ok){
+    raw = await ask(system, sources, `${userText}\n\n${repairInstructions(v)}`);
+    closing = raw.includes(D.prompts.closeSentinel);
+    v = validate(raw.split(D.prompts.closeSentinel).join("").trim(), allowed, requireCitations);
+  }
+  return {...v, allowed, closing};
+}
+
+/* =================================================================== render */
+const thread = document.getElementById("thread");
+const live = document.getElementById("live");
+const opening = document.getElementById("opening");
+
+function el(tag, cls, text){
+  const n = document.createElement(tag);
+  if (cls) n.className = cls;
+  if (text != null) n.textContent = text;
+  return n;
+}
+function note(msg){ live.textContent = msg; }
+
+function renderProse(target, text, allowed){
+  target.textContent = "";
+  for (const para of text.split(/\n\s*\n/).map(s => s.trim()).filter(Boolean)){
+    const p = el("p");
+    let last = 0;
+    for (const m of para.matchAll(MARKER)){
+      if (m.index > last) p.append(para.slice(last, m.index));
+      const passage = allowed.get(m[1]);
+      if (passage){
+        const b = el("button", "cite", "◆");
+        b.type = "button";
+        b.setAttribute("aria-label", "Open " + passage.ref);
+        b.onclick = () => openPanel(passage.id);
+        p.append(b);
+      }
+      last = m.index + m[0].length;
+    }
+    p.append(para.slice(last));
+    p.normalize();
+    target.append(p);
+  }
+}
+
+function renderVoice(speaker, result, {withheld = false} = {}){
+  const box = el("div", withheld ? "voice withheld" : "voice");
+  box.append(el("div", "speaker", speaker));
+  const said = el("div", "said");
+  const plain = typeof result === "string";
+  if (plain){
+    for (const para of result.split(/\n\s*\n/)) said.append(el("p", null, para));
+  } else {
+    renderProse(said, result.text, result.allowed);
+  }
+  box.append(said);
+
+  if (!plain && result.cited.length){
+    const ap = el("div", "apparatus");
+    ap.append(el("span", "apparatus-label", "Sources"));
+    for (const id of result.cited){
+      const p = byId.get(id);
+      const b = el("button", "locus", p.ref);
+      b.type = "button";
+      b.onclick = () => openPanel(id);
+      ap.append(b);
+    }
+    box.append(ap);
+  }
+  return box;
+}
+
+/* =================================================================== panel */
+const panel = document.getElementById("panel");
+function openPanel(id){
+  const p = byId.get(id);
+  if (!p) return;
+  const w = D.works[p.w], a = D.authors[p.a];
+  document.getElementById("panel-ref").textContent = p.ref;
+  document.getElementById("panel-meta").textContent =
+    `${a.name} · translated by ${w.translator}, ${w.year} · public domain`;
+  document.getElementById("panel-body").textContent = p.text;
+  document.getElementById("panel-src").href = p.url;
+  panel.showModal();
+}
+document.getElementById("panel-x").onclick = () => panel.close();
+panel.addEventListener("click", e => { if (e.target === panel) panel.close(); });
+
+/* =============================================================== challenge */
+async function sha256Bytes(s){
+  const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s));
+  return new Uint8Array(buf);
+}
+const EVASION = new RegExp(D.challenge.evasions.join("|"), "i");
+function isNonAnswer(text){
+  const s = text.trim().replace(/[.!]+$/, "");
+  if (!s) return true;
+  if (s.split(/\s+/).length > 12) return false;
+  return EVASION.test(s);
+}
+
+/* A question ABOUT the challenge is neither an answer nor a refusal to give
+   one. Someone who does not yet know what is being asked cannot answer it, and
+   judging their question as a weak answer punishes the care you want from them.
+   Port of stoic/challenges.py: is_clarifying_question. */
+const CLARIFYING = new RegExp(D.challenge.clarifying.join("|"), "i");
+function isClarifyingQuestion(text){
+  const s = text.trim();
+  // Both a question mark and a phrase naming the asking, so that a statement
+  // opening "when you said…" — often the start of a real answer — is not
+  // mistaken for confusion.
+  if (!s.includes("?")) return false;
+  return CLARIFYING.test(s);
+}
+
+let challenge = null;   // {form, theme, query, text, allowed, presses}
+
+async function todaysChallenge(){
+  const day = new Date().toISOString().slice(0, 10);
+  const dg = await sha256Bytes(day);
+  const form = D.challenge.forms[dg[0] % D.challenge.forms.length];
+  const {theme, query} = D.challenge.themes[dg[1] % D.challenge.themes.length];
+  return {form, theme, query};
+}
+
+/* ==================================================================== turns */
+const composer = document.getElementById("composer");
+const box = document.getElementById("q");
+const send = document.getElementById("send");
+let busy = false;
+
+function setBusy(on){
+  busy = on;
+  send.disabled = on || closed;
+  send.textContent = on ? "…" : (challenge ? "Reply" : "Ask");
+}
+
+function pushYou(text){
+  opening.hidden = true;
+  const t = el("div", "turn");
+  t.append(el("div", "you", text));
+  thread.append(t);
+  return t;
+}
+function working(turn, msg){
+  const s = el("div", "status", msg);
+  turn.append(s);
+  return s;
+}
+
+async function runCounsel(turn, question){
+  const s = working(turn, "Searching the texts");
+  const {hits, thin} = retrieve(question, null, 8);
+  if (thin || !hits.length){
+    s.remove();
+    turn.append(renderVoice("Stoic counsel", D.prompts.noMaterial, {withheld: true}));
+    return;
+  }
+  s.textContent = "Checking every citation against the corpus";
+  const r = await grounded(D.prompts.counsel, hits, question);
+  s.remove();
+  turn.append(r.ok
+    ? renderVoice("Stoic counsel", r)
+    : renderVoice("Stoic counsel", D.prompts.verificationFailed, {withheld: true}));
+  if (r.ok && r.closing) closeConversation();
+}
+
+async function runRoom(turn, question){
+  const s = working(turn, "Searching each philosopher's own works");
+  const spoken = [];
+  for (const [authorId, workIds] of Object.entries(D.authorWorks)){
+    if (!workIds.length) continue;          // a voice with nothing to cite stays silent
+    const a = D.authors[authorId];
+    const {hits, thin} = retrieve(question, workIds, 5);
+    if (thin || !hits.length) continue;
+    s.textContent = `${a.name} is answering`;
+    const r = await grounded(D.prompts.counsel, hits, question);
+    if (!r.ok) continue;
+    turn.append(renderVoice(a.name, r));
+    spoken.push({name: a.name, text: r.text});
+  }
+  if (!spoken.length){
+    s.remove();
+    turn.append(renderVoice("The room", D.prompts.noMaterial, {withheld: true}));
+    return;
+  }
+  if (spoken.length > 1){
+    s.textContent = "Drawing the threads together";
+    const {hits} = retrieve(question, null, 6);
+    const transcript = spoken.map(v => `${v.name}: ${v.text}`).join("\n\n");
+    const r = await grounded(D.prompts.synthesis, hits,
+      `QUESTION\n${question}\n\nWHAT WAS SAID\n${transcript}`);
+    if (r.ok) turn.append(renderVoice("Where they meet and part", r));
+  }
+  s.remove();
+}
+
+async function startChallenge(){
+  if (busy) return;
+  opening.hidden = true;
+  const c = await todaysChallenge();
+  const turn = el("div", "turn");
+  thread.append(turn);
+  const s = working(turn, "Finding today's ground");
+  setBusy(true);
+  try{
+    const {hits} = retrieve(c.query, null, 6);
+    const r = await grounded(
+      `${D.prompts.challenge}\n\nTHE FORM OF TODAY'S CHALLENGE: ${c.form.shape}\n${c.form.instruction}`,
+      hits, `Theme: ${c.theme}. Pose today's challenge.`);
+    s.remove();
+    if (!r.ok){
+      turn.append(renderVoice("Today's challenge", D.prompts.verificationFailed, {withheld: true}));
+    } else {
+      turn.append(renderVoice("Today's challenge", r));
+      challenge = {...c, text: r.text, hits, presses: 0};
+      box.placeholder = "Answer from the day you actually had";
+      renderRail();
+    }
+  } catch(e){
+    s.remove();
+    turn.append(renderVoice("Today's challenge", modelError(e), {withheld: true}));
+    if (e && e.code !== "not_granted" && e.code !== "cancelled"){
+      const bar = el("div", "retry-bar");
+      const b = el("button", "ghost", "Try again");
+      b.type = "button";
+      b.onclick = () => { turn.remove(); startChallenge(); };
+      bar.append(b);
+      turn.append(bar);
+    }
+  }
+  finally{ setBusy(false); box.focus(); }
+}
+
+async function runChallengeReply(turn, answer){
+  // A question about the challenge is answered, not judged. It is not a press
+  // and it does not end the challenge, so someone can ask what is meant and
+  // still have both attempts.
+  //
+  // Citations are not REQUIRED here — explaining your own wording is not a
+  // claim about Stoic thought and should not have to pretend to be one — but
+  // verification still runs, so a fabricated id or an invented quotation is
+  // still rejected. Only the demand to cite is lifted.
+  if (isClarifyingQuestion(answer)){
+    const c = working(turn, "Explaining the question");
+    const {hits} = retrieve(challenge.query, null, 6);
+    const r = await grounded(
+      D.prompts.challengeClarify,
+      hits,
+      `The challenge you set:\n\n${challenge.text}\n\n` +
+      `What they asked about it:\n\n${answer}\n\n---\n\n` +
+      "Answer their question and re-ask the challenge clearly.",
+      false);
+    c.remove();
+    turn.append(r.ok
+      ? renderVoice("Today's challenge", r)
+      : renderVoice("Today's challenge", D.prompts.verificationFailed, {withheld: true}));
+    note("Still your challenge to answer.");
+    return;   // challenge stays open, presses untouched
+  }
+
+  // An outright non-answer is pressed without spending a model call.
+  if (isNonAnswer(answer) && challenge.presses < D.challenge.maxPresses){
+    challenge.presses++;
+    turn.append(renderVoice("Today's challenge", D.prompts.nonAnswerPress));
+    return;
+  }
+  const s = working(turn, "Weighing your answer");
+  // Judged against the ground the challenge was BUILT on: a modern reply shares
+  // almost no vocabulary with a seventeenth-century translation, so retrieving
+  // on the reply text finds nothing the model would be allowed to cite.
+  const {hits} = retrieve(challenge.query, null, 6);
+  const pressesLeft = D.challenge.maxPresses - challenge.presses;
+  const r = await grounded(
+    D.prompts.challengeReply,
+    hits,
+    `The challenge you set:\n\n${challenge.text}\n\n` +
+    `A serious answer to this kind of challenge looks like: ${challenge.form.goodAnswer}.\n\n` +
+    `Their answer:\n\n${answer}\n\n---\n\n` +
+    (pressesLeft > 0
+      ? `You have pressed ${challenge.presses} time(s). You may press ${pressesLeft} more time(s) before you must accept what is there.`
+      : `You have pressed the maximum number of times. Accept the answer as it stands, say what it does and does not show, and stop.`));
+  s.remove();
+  if (!r.ok){
+    turn.append(renderVoice("Today's challenge", D.prompts.verificationFailed, {withheld: true}));
+    return;
+  }
+  turn.append(renderVoice("Today's challenge", r));
+  // A press is a question back. The cap is enforced here, in code, not left
+  // to the model's discretion — a challenge that cannot be satisfied is a nag.
+  const pressed = challenge.presses < D.challenge.maxPresses && r.text.trimEnd().endsWith("?");
+  if (pressed) challenge.presses++;
+  if (!pressed || challenge.presses >= D.challenge.maxPresses) endChallenge();
+}
+
+let closed = false;
+function closeConversation(){
+  if (closed) return;
+  closed = true;
+  box.disabled = true;
+  send.disabled = true;
+  box.placeholder = "This conversation has ended";
+  const note = el("div", "closed-note");
+  note.append(el("span", null, "Stoic-bot ended the conversation here. The reason is in the last message."));
+  const again = el("button", "ghost", "Start a new one");
+  again.type = "button";
+  again.onclick = startOver;
+  note.append(again);
+  thread.append(note);
+  again.focus();
+}
+function startOver(){
+  closed = false; challenge = null;
+  box.disabled = false; send.disabled = false;
+  box.placeholder = "What are you working through?";
+  thread.textContent = "";
+  thread.append(opening);
+  opening.hidden = false;
+  renderRail();
+  box.focus();
+}
+
+function endChallenge(){
+  challenge = null;
+  box.placeholder = "What are you working through?";
+  renderRail();
+  setBusy(false);
+}
+
+/* Reaching the model failed. That is a different thing from an answer failing
+   verification, and it must never be described as one. */
+function modelError(e){
+  if (!e) return "Something went wrong reaching the model. Nothing unverified was shown.";
+  if (e.code === "not_granted")
+    return "This page needs your permission to ask Claude, and it did not get it. Nothing was sent.";
+  if (e.code === "rate_limited")
+    return "Claude is rate-limiting requests on your account right now — this is not about the question you asked. Give it a minute, then try again.";
+  if (e.code === "cancelled") return "Stopped.";
+  if (e.code === "invalid_json")
+    return "The model's reply could not be read. Try again.";
+  return `The model could not be reached (${e.code || "unknown"}). Nothing unverified was shown.`;
+}
+
+/* Offer the failed turn back rather than making someone retype it. */
+function offerRetry(turn, text){
+  const bar = el("div", "retry-bar");
+  const b = el("button", "ghost", "Try again");
+  b.type = "button";
+  b.onclick = () => { bar.remove(); runTurn(turn, text); };
+  bar.append(b);
+  turn.append(bar);
+}
+
+async function runTurn(turn, text){
+  setBusy(true);
+  try{
+    if (challenge) await runChallengeReply(turn, text);
+    else if (document.querySelector('input[name=mode]:checked').value === "room") await runRoom(turn, text);
+    else await runCounsel(turn, text);
+  } catch(err){
+    turn.querySelector(".status")?.remove();
+    turn.append(renderVoice("Stoic-bot", modelError(err), {withheld: true}));
+    if (err && err.code !== "not_granted" && err.code !== "cancelled") offerRetry(turn, text);
+  } finally{
+    setBusy(false);
+    turn.scrollIntoView({behavior: "smooth", block: "nearest"});
+  }
+}
+
+composer.addEventListener("submit", e => {
+  e.preventDefault();
+  const text = box.value.trim();
+  if (!text || busy || closed) return;
+  box.value = ""; box.style.height = "auto";
+  runTurn(pushYou(text), text);
+});
+
+box.addEventListener("input", () => {
+  box.style.height = "auto";
+  box.style.height = Math.min(box.scrollHeight, 144) + "px";
+});
+box.addEventListener("keydown", e => {
+  if (e.key === "Enter" && !e.shiftKey){ e.preventDefault(); composer.requestSubmit(); }
+});
+
+/* ===================================================================== rail */
+const STARTERS = [
+  "My co-founder took credit for my work in front of the board.",
+  "I keep postponing a conversation I need to have.",
+  "I can't stop refreshing news that upsets me.",
+  "Someone I love is ill and I can do nothing about it.",
+  "I was passed over for a promotion I deserved.",
+  "What does it actually mean to say something is 'not up to me'?",
+];
+const rail = document.getElementById("rail");
+function renderRail(){
+  rail.textContent = "";
+  if (challenge){
+    const b = el("button", "primary", "Let this challenge go");
+    b.type = "button";
+    b.onclick = () => { endChallenge(); note("Challenge released."); };
+    rail.append(b);
+    return;
+  }
+  const c = el("button", "primary", "Today's challenge");
+  c.type = "button";
+  c.onclick = startChallenge;
+  rail.append(c);
+  for (const s of STARTERS){
+    const b = el("button", null, s.length > 46 ? s.slice(0, 44) + "…" : s);
+    b.type = "button";
+    b.title = s;
+    b.onclick = () => { box.value = s; box.focus(); composer.requestSubmit(); };
+    rail.append(b);
+  }
+}
+renderRail();
+
+/* =================================================================== footer */
+{
+  const works = Object.values(D.works)
+    .map(w => `${w.cite} (tr. ${w.translator}, ${w.year})`).join(" · ");
+  const f = document.getElementById("foot");
+  f.append(el("div", null, `Grounded in ${P.length.toLocaleString()} passages — ${works}. Public-domain translations.`));
+  const g = el("div");
+  g.innerHTML = "Every citation is checked against the source before you see it — that a passage <b>says what it is quoted as saying</b>, not that it fits your situation. An answer that fails is withheld rather than shown.";
+  f.append(g);
+}
+</script>

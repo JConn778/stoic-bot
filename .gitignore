@@ -9,3 +9,8 @@ venv/
 # Built corpus artifacts. Rebuild with `make corpus`.
 data/*.sqlite3
 data/cache/
+
+# Built hosted page. Regenerate with:
+#   python3 scripts/build_artifact_data.py && python3 scripts/build_artifact.py
+artifact/data.json
+artifact/stoic-bot.html

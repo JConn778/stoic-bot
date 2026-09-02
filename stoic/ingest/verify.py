@@ -248,6 +248,42 @@ def check_passage_text(store: CorpusStore) -> Check:
     return Check("passage text", True, "no empty or truncated passages")
 
 
+def check_section_lengths(store: CorpusStore) -> Check:
+    """Catch a missed division marker, which is invisible in every other check.
+
+    A skipped marker does not leave a gap - the numbering stays consecutive -
+    and it does not leave empty text. It leaves one section carrying the words
+    of several, so a quotation from what should be 6.30 is cited as 6.22, and
+    the quotation checker happily confirms it, because those words *are* in the
+    passage named. The reference is simply wrong, which is the one failure this
+    project cannot detect after the fact. Hence a tripwire here, at build time.
+
+    This is how the Gutenberg Meditations was found to be filing its appendix,
+    its glossary and Project Gutenberg's own licence under "Meditations 12.3".
+    """
+    rows = [
+        row
+        for row in store.conn.execute(
+            "SELECT work_id, locus, COUNT(*) AS parts FROM passages "
+            "GROUP BY work_id, locus ORDER BY parts DESC"
+        )
+        if row["work_id"] in catalog.WORKS
+        and row["parts"] > catalog.work(row["work_id"]).max_parts_per_locus
+    ]
+    if rows:
+        worst = "; ".join(
+            f"{catalog.format_reference(r['work_id'], r['locus'])} in {r['parts']} parts"
+            for r in rows[:4]
+        )
+        return Check(
+            "section lengths",
+            False,
+            f"{len(rows)} {_plural(len(rows), 'section runs', 'sections run')} "
+            f"long enough to suggest a missed division marker: {worst}",
+        )
+    return Check("section lengths", True, "no section long enough to suggest a missed marker")
+
+
 def check_retrieval(store: CorpusStore) -> Check:
     """Prove search actually returns something, end to end."""
     hits = {probe: len(retrieval.retrieve(store, probe, limit=3).hits) for probe in RETRIEVAL_PROBES}
@@ -296,4 +332,5 @@ def run_checks(store: CorpusStore) -> list[Check]:
     checks.extend(check_numbering_gaps(store))
     checks.append(check_source_links(store))
     checks.append(check_passage_text(store))
+    checks.append(check_section_lengths(store))
     return checks

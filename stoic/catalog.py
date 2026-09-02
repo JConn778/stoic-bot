@@ -14,10 +14,13 @@ text but no section numbers, and numbering it by paragraph position puts
 4.7 at 4.8 — every citation in the work quietly wrong.
 
 Epictetus' Enchiridion and Seneca's Moral Letters are absent for want of a
-verified source, not because they do not belong. Seneca therefore has no works
-here and cannot speak until one is found. Doxographical reports *about* the early Stoa (Zeno, Cleanthes,
-Chrysippus) are deliberately absent: what survives of them is secondhand
-summary, and this project does not put words in a philosopher's mouth.
+source whose numbering can be verified, not because they do not belong. Seneca
+speaks through the Dialogues instead, which Standard Ebooks carries in Aubrey
+Stewart's translation with every chapter numbered in the markup itself.
+
+Doxographical reports *about* the early Stoa (Zeno, Cleanthes, Chrysippus) are
+deliberately absent: what survives of them is secondhand summary, and this
+project does not put words in a philosopher's mouth.
 """
 
 from __future__ import annotations
@@ -58,6 +61,11 @@ class Work:
     # A locus that does not match means the parser produced a reference that
     # would not resolve against the printed edition.
     locus_pattern: str = r"^\d+$"
+    # The most parts one locus may hold before it looks like several divisions
+    # run together. Set just above what the edition legitimately contains, so
+    # it catches a parse regression rather than a wordy philosopher: Discourses
+    # 4.1, "On freedom", really does run to forty-seven.
+    max_parts_per_locus: int = 12
     notes: str = ""
 
 
@@ -86,12 +94,33 @@ AUTHORS: dict[str, Author] = {
         name="Seneca the Younger",
         dates="c. 4 BCE - 65 CE",
         note=(
-            "Roman statesman, playwright and advisor to Nero. The Moral Letters "
-            "to Lucilius are the largest body of Stoic practical advice to "
-            "survive from antiquity."
+            "Roman statesman, playwright and advisor to Nero. His dialogues are "
+            "written to named people about particular troubles - a friend's "
+            "anger, a mother's grief, a life spent on the wrong things."
         ),
     ),
 }
+
+
+# Seneca's dialogues, each its own work because that is how each is cited: "On
+# Anger 2.14", not "Dialogues, on anger, 2.14". The three with books are cited
+# book.chapter; the rest by chapter alone.
+#
+#   (work id, title, books, chapters)
+SENECA_DIALOGUES: list[tuple[str, str, int, int]] = [
+    ("seneca_anger", "On Anger", 3, 100),
+    ("seneca_benefits", "On Benefits", 7, 228),
+    ("seneca_clemency", "On Clemency", 2, 33),
+    ("seneca_happy_life", "On a Happy Life", 1, 28),
+    ("seneca_leisure", "On Leisure", 1, 8),
+    ("seneca_peace_of_mind", "On Peace of Mind", 1, 17),
+    ("seneca_providence", "On Providence", 1, 6),
+    ("seneca_firmness", "On the Firmness of the Wise Person", 1, 19),
+    ("seneca_shortness_of_life", "On the Shortness of Life", 1, 20),
+    ("seneca_helvia", "To Helvia, on Consolation", 1, 20),
+    ("seneca_marcia", "To Marcia, on Consolation", 1, 26),
+    ("seneca_polybius", "To Polybius, on Consolation", 1, 18),
+]
 
 
 WORKS: dict[str, Work] = {
@@ -108,6 +137,7 @@ WORKS: dict[str, Work] = {
         expected_divisions=12,
         expected_min_passages=400,
         locus_pattern=r"^\d+\.\d+$",
+        max_parts_per_locus=20,
         notes="Cited as book.section, e.g. Meditations 4.7.",
     ),
     "discourses": Work(
@@ -123,8 +153,36 @@ WORKS: dict[str, Work] = {
         expected_divisions=4,
         expected_min_passages=90,
         locus_pattern=r"^\d+\.\d+$",
+        max_parts_per_locus=50,
         notes="Cited as book.chapter, e.g. Discourses 1.1.",
     ),
+    **{
+        work_id: Work(
+            id=work_id,
+            author_id="seneca",
+            title=title,
+            cite_title=title,
+            translator="Aubrey Stewart",
+            translation_year=1889,
+            license="Public domain",
+            # Sourced from the Standard Ebooks edition rather than Wikisource
+            # directly; the root is recorded for provenance.
+            wikisource_root=f"{title} (Stewart)",
+            subpage_pattern=r"^$",
+            # The top-level numbering: books where a work has them, chapters
+            # where it does not. On a Happy Life is cited "On a Happy Life 12",
+            # so its divisions are its twenty-eight chapters.
+            expected_divisions=books if books > 1 else chapters,
+            expected_min_passages=max(1, int(chapters * 0.9)),
+            locus_pattern=r"^\d+\.\d+$" if books > 1 else r"^\d+$",
+            notes=(
+                f"Cited as book.chapter, e.g. {title} 2.1."
+                if books > 1
+                else f"Cited by chapter, e.g. {title} 3."
+            ),
+        )
+        for work_id, title, books, chapters in SENECA_DIALOGUES
+    },
 }
 
 

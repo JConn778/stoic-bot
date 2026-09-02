@@ -41,9 +41,9 @@ session — picking the next thread to pull is often the hardest part.
 **The room** — the philosophers answer separately, then a short note on where
 they converge and where they pull apart. Each may cite **only their own
 surviving works**, and a voice appears only if the corpus gave it something to
-say — so today that is Marcus Aurelius and Epictetus. Seneca is in the catalogue
-but has no work in the corpus yet, and a philosopher with nothing to cite stays
-silent rather than being handed someone else's passage.
+say — so today that is Marcus Aurelius, Epictetus and Seneca. A philosopher
+with nothing to cite stays silent rather than being handed someone else's
+passage, which is what Seneca did until the *Dialogues* were added.
 
 All of them speak in current, plain English. The Victorian register belongs to
 the nineteenth-century translations, not to the people, and it gets in the way of
@@ -343,8 +343,27 @@ stoic corpus
 |---|---|---|---|---|
 | *Meditations* | Marcus Aurelius | Meric Casaubon, 1634 | Project Gutenberg 2680 | `Meditations 4.7` |
 | *Discourses* | Epictetus | George Long, 1877 | Standard Ebooks | `Discourses 1.1` |
+| *Dialogues* — twelve works | Seneca | Aubrey Stewart, 1889 | Standard Ebooks | `On Anger 2.14` |
+
+Seneca's twelve are catalogued separately because that is how each is cited:
+*On Anger*, *On Benefits*, *On Clemency*, *On a Happy Life*, *On Leisure*, *On
+Peace of Mind*, *On Providence*, *On the Firmness of the Wise Person*, *On the
+Shortness of Life*, and the consolations *To Helvia*, *To Marcia* and *To
+Polybius*. The three with books are cited book.chapter; the rest by chapter.
 
 All public domain, cloned from git, all linking back to their source edition.
+2,382 passages in total.
+
+**A caveat on the Meditations, honestly stated.** Casaubon's sections are marked
+by roman numerals in running prose, and the parser does not find all of them:
+346 sections are recovered where a printed edition has roughly 490. A section it
+misses is not lost — it is absorbed into the one before it, so *Meditations 6.22*
+begins in the right place and runs on past where it should stop. Quotations from
+it are still verbatim, and the reference still points into the right book, but a
+line that belongs at 6.30 would be cited as 6.22. `stoic.ingest verify` now flags
+any section long enough to suggest this, and the two that remain — 6.22 and 10.23
+— are worth checking against a printed edition. The Discourses and the Dialogues
+are unaffected: both carry their numbering in markup rather than in prose.
 
 **Why these editions.** An edition is only usable here if it carries its own
 canonical numbering. The Standard Ebooks *Meditations* has George Long's text —
@@ -370,7 +389,14 @@ shipped with confidence.
 **Epictetus' *Enchiridion* and Seneca's *Moral Letters*.** Both belong here and
 both are public domain. No source edition has yet been found that carries their
 numbering in a form this pipeline can verify, so they are absent rather than
-guessed at. Seneca therefore has no works in the corpus and does not speak.
+guessed at.
+
+Seneca does speak, though, through the *Dialogues* — which turn out to be the
+better fit anyway. They are written to named people about particular troubles:
+a friend's anger, a mother's grief, a life spent on the wrong things. Where
+Marcus is writing privately to himself and Epictetus is teaching a room, Seneca
+is answering somebody. That shows up in retrieval: ask about anger and *On
+Anger* answers, ask about grief and the consolations do.
 
 Adding a work means adding an entry to `stoic/catalog.py` and a parser branch — the
 citation format, persona restrictions and verification all follow from that.

@@ -5,8 +5,14 @@ the right vocabulary — so that no test can be mistaken for a claim about what 
 Stoic actually wrote. Tests exercise mechanism; the real text arrives only
 through `make setup`.
 
-It mirrors the shape of the built corpus: two works, two authors, and one
-locus split across parts.
+It mirrors the shape of the built corpus: every catalogued work is present,
+three authors speak, and one locus is split across parts.
+
+The handful of passages below are written out because tests reach for them by
+reference. The rest are generated from the catalogue, one per work, so that
+adding a work does not quietly leave a hole here - `stoic.ingest verify` reports
+a work with no passages as "not ingested at all", which is exactly what it
+should say, and a fixture that triggers it is a fixture that has fallen behind.
 """
 
 from __future__ import annotations
@@ -53,6 +59,30 @@ FIXTURE_PASSAGES = [
 ]
 
 
+def _generated() -> list[tuple[str, str, str, int, str]]:
+    """One passage for every work the written-out ones do not cover."""
+    from stoic import catalog
+
+    covered = {work_id for work_id, *_ in FIXTURE_PASSAGES}
+    rows = []
+    for work in catalog.WORKS.values():
+        if work.id in covered:
+            continue
+        # A locus of the shape this work's citations must take, so the
+        # reference-format check has something real to look at.
+        locus = "1.1" if "\\." in work.locus_pattern else "1"
+        rows.append((
+            work.id, work.author_id, locus, 0,
+            f"FIXTURE TEXT. A stand-in passage for {work.title}, carrying no "
+            "claim about what anyone wrote, so that every catalogued work is "
+            "represented here as it is in a built corpus.",
+        ))
+    return rows
+
+
+ALL_FIXTURE_PASSAGES = FIXTURE_PASSAGES + _generated()
+
+
 def build_fixture_store() -> CorpusStore:
     store = CorpusStore.in_memory()
     passages = [
@@ -65,7 +95,7 @@ def build_fixture_store() -> CorpusStore:
             text=text,
             source_url=f"https://en.wikisource.org/wiki/FIXTURE/{work_id}/{locus}",
         )
-        for work_id, author_id, locus, part, text in FIXTURE_PASSAGES
+        for work_id, author_id, locus, part, text in ALL_FIXTURE_PASSAGES
     ]
     store.add_passages(passages)
     store.finalize()

@@ -50,7 +50,34 @@ SOURCES: dict[str, LocalSource] = {
         checkout="standardebooks/epictetus",
         kind="standard-ebooks",
     ),
+    # One repository, twelve works: each dialogue is cited under its own name,
+    # so each is a work, but they are published together.
+    "seneca_dialogues": LocalSource(
+        work_id="seneca_dialogues",
+        author_id="seneca",
+        repo="https://github.com/standardebooks/seneca_dialogues_aubrey-stewart",
+        checkout="standardebooks/seneca",
+        kind="standard-ebooks",
+    ),
 }
+
+# work id -> the file in that edition holding it.
+SENECA_FILES: dict[str, str] = {
+    "seneca_anger": "on-anger",
+    "seneca_benefits": "on-benefits",
+    "seneca_clemency": "on-clemency",
+    "seneca_happy_life": "on-a-happy-life",
+    "seneca_leisure": "on-leisure",
+    "seneca_peace_of_mind": "on-peace-of-mind",
+    "seneca_providence": "on-providence",
+    "seneca_firmness": "on-the-firmness-of-the-wise-person",
+    "seneca_shortness_of_life": "on-the-shortness-of-life",
+    "seneca_helvia": "to-helvia-on-consolation",
+    "seneca_marcia": "to-marcia-on-consolation",
+    "seneca_polybius": "to-polybius-on-consolation",
+}
+
+SENECA_URL = "https://standardebooks.org/ebooks/seneca/dialogues/aubrey-stewart"
 
 BOOK_WORDS = {
     "FIRST": 1, "SECOND": 2, "THIRD": 3, "FOURTH": 4, "FIFTH": 5, "SIXTH": 6,
@@ -62,7 +89,23 @@ GUTENBERG_BOOK = re.compile(r"^THE (\w+) BOOK\s*$", re.MULTILINE)
 # closing sentence ("...and desires. V. For not observing..."), so anchoring to
 # line starts loses them. Matching anywhere instead would pick up the pronoun
 # "I" ending a sentence, so candidates are filtered by sequence below.
-GUTENBERG_SECTION = re.compile(r"(?:^|(?<=[.?!])\s)([IVXLC]+)\.\s+(?=[A-Z\u201c])", re.MULTILINE)
+# A lowercase word may follow the marker - book 12 has "IV. how come it to pass"
+# - and requiring a capital here cost that book its last thirty-three sections,
+# because the sequence filter below stops dead at the first marker it cannot
+# see. Letting any letter follow is safe precisely because of that filter: a
+# candidate is used only when it is the next number expected, so a stray "I."
+# ending a sentence still cannot become a section.
+GUTENBERG_SECTION = re.compile(
+    r"(?:^|(?<=[.?!])\s)([IVXLC]+)\.\s+(?=[A-Za-z\u201c])", re.MULTILINE
+)
+
+# Where Marcus stops and the edition's own apparatus begins. Without this the
+# last book runs to the end of the file and swallows the appendix, the notes,
+# the glossary and Project Gutenberg's licence - all of it filed under
+# "Meditations 12.3", all of it citable, none of it Marcus.
+GUTENBERG_APPARATUS = re.compile(
+    r"^(APPENDIX|NOTES|GLOSSARY|End of the Project Gutenberg)", re.MULTILINE
+)
 
 
 def strip_tags(fragment: str) -> str:
@@ -76,6 +119,8 @@ def strip_tags(fragment: str) -> str:
 def parse_gutenberg_meditations(text: str, source_url: str) -> WorkPassages:
     """Books are worded headings; sections are roman numerals at line start."""
     result = WorkPassages(work_id="meditations")
+    apparatus = GUTENBERG_APPARATUS.search(text)
+    body_end = apparatus.start() if apparatus else len(text)
     marks = list(GUTENBERG_BOOK.finditer(text))
     if len(marks) < 12:
         raise StructureError(
@@ -87,7 +132,7 @@ def parse_gutenberg_meditations(text: str, source_url: str) -> WorkPassages:
         book = BOOK_WORDS.get(mark.group(1).upper())
         if book is None:
             raise StructureError(f"meditations: unrecognised book heading {mark.group(0)!r}")
-        end = marks[index + 1].start() if index + 1 < len(marks) else len(text)
+        end = marks[index + 1].start() if index + 1 < len(marks) else body_end
         body = text[mark.end():end]
 
         # Accept a candidate only when it is the next number in sequence. The
@@ -149,6 +194,50 @@ def parse_standard_ebooks_discourses(book_file: Path, book: int, source_url: str
     return result
 
 
+# Standard Ebooks numbers every division in the markup itself:
+#
+#   <section id="on-anger-book-2" epub:type="chapter">
+#     <section id="on-anger-book-2-chapter-14" epub:type="z3998:subchapter">
+#
+# so "On Anger 2.14" is read off the file rather than inferred from position.
+# That is the whole reason this edition is usable and the Standard Ebooks
+# Meditations is not: numbering that has to be counted can be counted wrong,
+# and a citation that is quietly off by one is worse than no citation.
+SENECA_SECTION = re.compile(
+    r'<section id="([a-z0-9-]+?)-(?:book-(\d+)-)?chapter-(\d+)"[^>]*>', re.I
+)
+
+
+def parse_seneca_dialogue(path: Path, work_id: str, source_url: str) -> WorkPassages:
+    """One dialogue. Chapters are sections whose id carries the canonical number."""
+    result = WorkPassages(work_id=work_id)
+    raw = path.read_text(encoding="utf-8")
+    marks = list(SENECA_SECTION.finditer(raw))
+    if not marks:
+        raise StructureError(
+            f"{work_id}: no numbered chapter sections in {path.name}. "
+            "Refusing to guess chapter boundaries."
+        )
+
+    for index, mark in enumerate(marks):
+        book, chapter = mark.group(2), mark.group(3)
+        locus = f"{book}.{chapter}" if book else chapter
+        end = marks[index + 1].start() if index + 1 < len(marks) else len(raw)
+        body = raw[mark.end():end]
+        paragraphs = [strip_tags(p) for p in re.findall(r"<p[^>]*>(.*?)</p>", body, re.S)]
+        joined = " ".join(p for p in paragraphs if p)
+        if joined:
+            _emit(
+                result,
+                work_id=work_id,
+                author_id="seneca",
+                locus=locus,
+                text=joined,
+                source_url=source_url,
+            )
+    return result
+
+
 def ensure_checkouts(checkout_root: Path) -> None:
     """Clone the editions if they are not already present. Shallow, read-only."""
     import subprocess
@@ -201,6 +290,14 @@ def build_from_local(corpus_path: Path, checkout_root: Path) -> dict[str, int]:
             ).passages
         )
     counts["discourses"] = store.replace_work("discourses", all_disc)
+
+    seneca_root = checkout_root / SOURCES["seneca_dialogues"].checkout / "src/epub/text"
+    for work_id, stem in SENECA_FILES.items():
+        path = seneca_root / f"{stem}.xhtml"
+        if not path.is_file():
+            raise StructureError(f"{work_id}: missing {path}")
+        parsed = parse_seneca_dialogue(path, work_id, SENECA_URL)
+        counts[work_id] = store.replace_work(work_id, parsed.passages)
 
     from datetime import datetime, timezone
 

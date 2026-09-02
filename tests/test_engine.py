@@ -61,6 +61,9 @@ class FakeClient:
 COUNCIL_SCRIPT = {
     "You are Epictetus,": "You handed them your will [[discourses:1.1/1]].",
     "You are Marcus Aurelius,": "Remove the judgement [[meditations:4.7]].",
+    # Seneca speaks now that the Dialogues are in the corpus. Before them he
+    # was catalogued with no works and so was silently skipped.
+    "You are Seneca,": "Anger promises more than it pays [[seneca_anger:1.1]].",
     "You are moderating": "They converge on the judgement [[meditations:4.7]].",
 }
 
@@ -71,6 +74,9 @@ def make_settings(**overrides) -> Settings:
         # No journal by default. A test must never read or write the real one:
         # it is the only file here that cannot be regenerated.
         journal_path=None,
+        # No microphone either: a test must not depend on whether a speech
+        # model happens to be installed on the machine running it.
+        whisper_model=None,
         provider="anthropic",
         model="claude-opus-5",
         base_url="http://localhost:11434/v1",
@@ -166,7 +172,7 @@ def test_council_restricts_each_philosopher_to_their_own_works():
 
     speakers = {v.speaker for v in result.voices}
     # Seneca has no works in the corpus, so he cannot speak.
-    assert speakers == {"Epictetus", "Marcus Aurelius"}
+    assert speakers == {"Epictetus", "Seneca", "Marcus Aurelius"}
     assert all(v.grounded for v in result.voices)
 
     # The decisive check: no persona was shown another philosopher's passages.
@@ -204,7 +210,7 @@ def test_council_streams_each_voice_as_it_lands():
     engine, _ = make_engine(COUNCIL_SCRIPT)
     seen = []
     engine.council("time is slipping away and I am angry", on_voice=seen.append)
-    assert len(seen) == 2
+    assert len(seen) == 3
     assert all(a.text for a in seen)
 
 
@@ -318,7 +324,7 @@ def test_council_voices_run_one_at_a_time_on_a_local_model():
     )
     result = engine.council("time is slipping away and I am angry")
     # Sequential execution makes the scripted order deterministic.
-    assert [v.speaker for v in result.voices] == ["Epictetus", "Marcus Aurelius"]
+    assert [v.speaker for v in result.voices] == ["Epictetus", "Seneca", "Marcus Aurelius"]
     assert all(v.grounded for v in result.voices)
 
 

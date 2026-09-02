@@ -7,6 +7,8 @@ Two guarantees matter here and neither is a matter of taste:
 """
 
 import datetime as dt
+import math
+from collections import Counter
 
 import pytest
 
@@ -68,6 +70,22 @@ def test_short_but_real_answers_are_not_treated_as_evasion(reply):
     assert not challenges.is_non_answer(reply)
 
 
+
+def a_day_themed(theme: str, start=dt.date(2026, 9, 2)) -> dt.date:
+    """The next day the rotation poses `theme`.
+
+    The fixture corpus only answers some themes, so a test that pins a literal
+    date is really asserting which theme that date happened to hash to - and
+    breaks the moment the rotation changes, which says nothing about the code
+    under test. This states the dependency instead.
+    """
+    for step in range(len(challenges.ROTATION)):
+        day = start + dt.timedelta(days=step)
+        if challenges.for_date(day)[1] == theme:
+            return day
+    raise AssertionError(f"no day poses {theme!r}")
+
+
 # ------------------------------------------------------------------- the engine
 
 
@@ -75,7 +93,7 @@ def test_the_challenge_is_grounded_and_cited():
     engine, client = make_engine(
         ["Account for where your attention went today [[meditations:6.13]]. Name one thing."]
     )
-    answer = engine.daily_challenge(dt.date(2026, 9, 2))
+    answer = engine.daily_challenge(a_day_themed("attention"))
     assert answer.grounded
     assert answer.citations, "a challenge is a claim about Stoic thought and must cite"
     assert "[1]" in answer.text
@@ -153,3 +171,68 @@ def test_a_reply_is_judged_against_the_challenge_theme_not_its_own_wording():
     query = challenges.query_for_theme("attention")
     grounded = retrieval.retrieve(store, f"{query} Three hours on my phone.", limit=8)
     assert grounded.hits, "the theme's own query does find ground"
+
+
+# ------------------------------------------------------------- the rotation
+
+
+def _month(start=dt.date(2026, 9, 2), days=30):
+    return [challenges.for_date(start + dt.timedelta(days=i))[:2] for i in range(days)]
+
+
+def test_no_theme_comes_round_twice_in_the_same_ten_days():
+    """The complaint this replaced: over a sample month the old date-hashing
+    gave 'reputation', 'judgement' and 'loss' five days each while 'control'
+    and 'desire' got one, and a theme returned inside three days ten times."""
+    themes = [theme for _, theme in _month(days=60)]
+    for at in range(len(themes)):
+        window = themes[at:at + len(challenges.THEMES)]
+        assert len(set(window)) == len(window), f"a theme repeats inside {window}"
+
+
+def test_every_theme_gets_equal_time():
+    counts = Counter(theme for _, theme in _month(days=60))
+    assert set(counts) == {theme for theme, _ in challenges.THEMES}
+    assert min(counts.values()) == max(counts.values())
+
+
+def test_the_same_challenge_is_not_posed_twice_in_a_cycle():
+    posed = [(form.id, theme) for form, theme in _month(days=len(challenges.ROTATION))]
+    assert len(set(posed)) == len(challenges.ROTATION)
+
+
+def test_the_rotation_still_covers_everything_after_a_theme_is_added():
+    """A guard, not a preference.
+
+    Every pairing appears once per cycle only while `len(THEMES) + 1` and
+    `len(FORMS)` share no factor - true at 10 and 6. Add an eleventh theme and
+    12 and 6 share a factor: the rotation would quietly fall to ten pairings of
+    its sixty, posing the same handful forever. If this fails, the fix is to
+    add or remove a form as well.
+    """
+    assert math.gcd(len(challenges.THEMES) + 1, len(challenges.FORMS)) == 1
+    assert len(set(challenges.ROTATION)) == len(challenges.THEMES) * len(challenges.FORMS)
+
+
+def test_a_challenge_does_not_change_when_the_page_is_reloaded():
+    day = dt.date(2026, 9, 2)
+    assert challenges.for_date(day) == challenges.for_date(day)
+
+
+def test_what_was_already_worked_through_is_stepped_over():
+    """The journal's part: after months of use the cycle comes round again, and
+    a challenge answered a fortnight ago should not be posed as though new."""
+    day = dt.date(2026, 9, 2)
+    form, theme, _ = challenges.for_date(day)
+
+    moved_form, moved_theme, query = challenges.for_date(day, recent=[(form.id, theme)])
+    assert (moved_form.id, moved_theme) != (form.id, theme)
+    assert query == challenges.query_for_theme(moved_theme)
+
+
+def test_having_worked_through_everything_is_not_a_crash():
+    """Sixty days in, every pairing is in the journal. It poses one anyway
+    rather than failing to produce a challenge at all."""
+    day = dt.date(2026, 9, 2)
+    form, theme, query = challenges.for_date(day, recent=list(challenges.ROTATION))
+    assert form and theme and query

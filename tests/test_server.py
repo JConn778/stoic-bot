@@ -1,28 +1,11 @@
 import json
 
-import pytest
 from fastapi.testclient import TestClient
 
 from stoic import server
 from stoic.engine import StoicEngine
-from tests.fixtures import build_fixture_store
-from tests.test_engine import COUNCIL_SCRIPT, FakeClient, make_settings
-
-
-@pytest.fixture
-def client(monkeypatch):
-    store = build_fixture_store()
-    # Routed by speaker, so parallel council generation is deterministic.
-    scripted = {**COUNCIL_SCRIPT, "default": "You handed them your will [[discourses:1.1/1]]."}
-    settings = make_settings()
-    engine = StoicEngine(store, settings, client=FakeClient(scripted))
-    monkeypatch.setattr(server, "_store", store)
-    monkeypatch.setattr(server, "_engine", engine)
-    # Pin the settings the endpoint reports, so the test does not depend on
-    # whatever provider the ambient environment happens to resolve to.
-    monkeypatch.setattr(server, "_settings", settings)
-    monkeypatch.setattr(server, "_startup_error", None)
-    return TestClient(server.app)
+from tests.fixtures import ALL_FIXTURE_PASSAGES, build_fixture_store
+from tests.test_engine import FakeClient, make_settings
 
 
 def sse_events(response) -> list[dict]:
@@ -37,7 +20,7 @@ def sse_events(response) -> list[dict]:
 def test_corpus_endpoint_reports_translations_and_counts(client):
     body = client.get("/api/corpus").json()
     assert body["ready"] is True
-    assert body["total"] == 7
+    assert body["total"] == len(ALL_FIXTURE_PASSAGES)
     titles = {w["title"] for w in body["works"]}
     assert "Meditations" in titles
     discourses = next(w for w in body["works"] if w["id"] == "discourses")
@@ -85,9 +68,9 @@ def test_ask_council_streams_each_voice_then_a_synthesis(client):
     )
     events = sse_events(response)
     voices = [e for e in events if e["type"] == "voice"]
-    # Seneca has no works in the corpus, so the room is two voices.
-    assert len(voices) == 2
-    assert {v["speaker"] for v in voices} == {"Epictetus", "Marcus Aurelius"}
+    # Three, since the Dialogues gave Seneca something to speak from.
+    assert len(voices) == 3
+    assert {v["speaker"] for v in voices} == {"Epictetus", "Seneca", "Marcus Aurelius"}
     assert any(e["type"] == "synthesis" for e in events)
     assert events[-1]["type"] == "done"
 
@@ -159,7 +142,9 @@ def test_the_daily_challenge_endpoint_streams_a_grounded_challenge(monkeypatch):
 
     monkeypatch.setattr(
         challenges, "for_date",
-        lambda day=None: (challenges.FORMS[0], "attention", "time delay postpone present moment"),
+        lambda day=None, recent=None: (
+            challenges.FORMS[0], "attention", "time delay postpone present moment"
+        ),
     )
     store = build_fixture_store()
     settings = make_settings()

@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from stoic import catalog
 from stoic.personas import Persona
+from stoic.textutil import truncate
 
 GROUNDING_RULES = """\
 ## The grounding rule
@@ -69,6 +70,28 @@ of turns should end on a plain statement. If someone has got what they came for,
 let it be finished; do not offer three more avenues you could explore together. \
 Length is not care. A four-line answer that lands beats a page that circles."""
 
+EARLIER_RULES = """\
+## What they have brought before
+
+A block headed EARLIER may appear. It is this person's own record - what they \
+asked, what they answered, on other days. It is there so a conversation \
+resumed after three weeks is a conversation and not an introduction.
+
+- Use it when it genuinely bears: they are circling the same thing, they \
+resolved to do something and this is the moment to ask whether they did, or \
+what they say now sits oddly beside what they said then. Naming that is the \
+most useful thing in this block.
+- It is *their* record, not a source. Nothing in it is Stoic teaching, and \
+nothing in it may be cited. A claim about Stoic thought still needs a passage \
+from SOURCES, exactly as it would if this block were not here.
+- Do not open with it, do not recite it back, and do not use it to seem \
+attentive. If it does not bear on what they have just said, ignore it \
+completely and say nothing about it. Being told what you said last month, for \
+no reason, is unsettling rather than helpful.
+- Never treat it as a score. There is no streak to keep up and no falling \
+behind; someone who has not managed the thing they meant to is not to be \
+chided for it."""
+
 CLOSE_SENTINEL = "[[END]]"
 
 CLOSING_RULE = """\
@@ -106,6 +129,8 @@ concept, or decision using Stoic philosophy - grounded strictly in the surviving
 texts of the Stoics themselves.
 
 {GROUNDING_RULES}
+
+{EARLIER_RULES}
 
 {MODERN_VOICE}
 
@@ -195,6 +220,32 @@ said, not adding to it.
 {CLOSING_RULE}"""
 
 
+def earlier_block(entries) -> str:
+    """The person's own record of related days, for the prompt.
+
+    Short on purpose. The point is to recognise a pattern, not to reread a
+    transcript, and a long block of their own words crowds out the passages -
+    which are the part an answer has to be built from.
+    """
+    if not entries:
+        return ""
+    lines = []
+    for entry in entries:
+        said = truncate(entry.said or entry.asked, 320)
+        if not said:
+            continue
+        when = entry.day
+        theme = f", on {entry.theme}" if entry.theme else ""
+        lines.append(f"- {when}{theme}: {said}")
+    if not lines:
+        return ""
+    return (
+        "EARLIER — this person's own record of related days. Their words, not a "
+        "source: nothing here may be cited, and it is only worth raising if it "
+        "genuinely bears on what they have just said.\n\n" + "\n".join(lines)
+    )
+
+
 def sources_block(rendered_sources: str, *, thin: bool) -> str:
     header = "SOURCES — the only passages you may cite this turn:"
     if not rendered_sources.strip():
@@ -235,6 +286,14 @@ NO_MATERIAL_CLOSING = (
     "I'd rather stop than keep you here. If something else comes up that turns "
     "on a decision, a fear, or a loss, start a new conversation and I'll have "
     "more to work with."
+)
+
+# Said when an answer was being spoken paragraph by paragraph and a later
+# paragraph failed checking. The verified part stands; this is the end of it.
+# Plainer than the whole-answer message because some of the answer did arrive.
+STREAM_CUT_SHORT = (
+    "I had more to say, but I could not trace it to a passage, so I am "
+    "stopping there rather than guessing."
 )
 
 VERIFICATION_FAILED_MESSAGE = (

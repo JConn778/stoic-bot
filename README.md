@@ -41,9 +41,9 @@ session — picking the next thread to pull is often the hardest part.
 **The room** — the philosophers answer separately, then a short note on where
 they converge and where they pull apart. Each may cite **only their own
 surviving works**, and a voice appears only if the corpus gave it something to
-say — so today that is Marcus Aurelius and Epictetus. Seneca is in the catalogue
-but has no work in the corpus yet, and a philosopher with nothing to cite stays
-silent rather than being handed someone else's passage.
+say — so today that is Marcus Aurelius, Epictetus and Seneca. A philosopher
+with nothing to cite stays silent rather than being handed someone else's
+passage, which is what Seneca did until the *Dialogues* were added.
 
 All of them speak in current, plain English. The Victorian register belongs to
 the nineteenth-century translations, not to the people, and it gets in the way of
@@ -225,6 +225,58 @@ Council mode makes one call per speaking philosopher plus a synthesis, so a
 single "room" turn is about four calls — free but slower locally, billed per
 token on Anthropic.
 
+### Speaking and listening
+
+You can have it read its answers aloud, and answer it by speaking. Both run on
+this machine.
+
+**Reading aloud** needs nothing installed — it is your operating system's own
+speech synthesis, the same thing that reads a PDF aloud in Preview. There is a
+**Speak** toggle beside Ask. Only voices the browser reports as running locally
+are used, so an answer is never sent anywhere to be spoken; if your machine has
+none, the toggle is not offered rather than quietly falling back to a network
+voice.
+
+Citation numbers are not read out. An audiobook does not read footnotes aloud —
+the numbers stay on screen where you can tap them. A *withheld* answer is
+spoken, though: after a question, silence would read as a crash rather than as
+the verifier doing its job.
+
+The default macOS voices sound dated. The good ones are a free download under
+**System Settings → Accessibility → Spoken Content → System Voice → Manage
+Voices**, and the difference is not subtle.
+
+**Being heard** needs a speech model, fetched once:
+
+```bash
+make whisper                  # base.en, about 150MB
+make whisper WHISPER=small.en # better and slower
+```
+
+Then a microphone appears beside Ask. This is whisper.cpp running locally — the
+browser's own speech recognition would have been a fraction of the code and
+uploads your recording to Apple or Google, and what gets said to this program is
+exactly what `.env.example` warns about: work, grief, illness, money. Hide it
+again with `STOIC_LISTEN=off`.
+
+The model is kept outside this folder, like the journal, so updating does not
+delete it. Nothing is downloaded unless you run `make whisper`: a first
+`make serve` will not silently pull hundreds of megabytes.
+
+### Answers arrive as they are written
+
+An answer is shown and spoken a paragraph at a time, as soon as each paragraph
+has passed citation checking — rather than after the whole thing is finished,
+which on a local model is ten or fifteen seconds of nothing.
+
+This does not loosen the guarantee, and it is worth saying why. Every check made
+is decided by the passages retrieved *before* the model started writing, so a
+paragraph checked on its own gets exactly the verdict it would get inside the
+whole answer. Nothing unverified is ever shown. If a later paragraph fails, the
+verified ones stand and it stops there and says so; if the *first* one fails,
+nothing has been shown yet, so it quietly regenerates the whole answer as it
+always did.
+
 ### Looking back
 
 What you brought and what came back is kept, so a practice is something you can
@@ -236,6 +288,22 @@ stoic journal --day 2026-09-02
 stoic journal --export        # all of it, as JSON
 stoic journal --forget-all    # asks first
 ```
+
+**It is read back, not just written.** When you bring something it has heard
+about before, what you said then goes into the prompt alongside the passages —
+so a conversation resumed after three weeks is a conversation and not an
+introduction. Matching is by theme rather than by wording: an evening you wrote
+about losing your temper is found when you later ask about anger, though they
+share barely a word.
+
+Two limits on that, both deliberate. Your record is quotable but never citable —
+nothing in it can become the basis of a claim about Stoic teaching, which still
+needs a passage. And it is only raised when it genuinely bears; being told what
+you said last month for no reason is unsettling rather than helpful.
+
+The day's challenge uses it too: it steps over anything you worked through
+recently, so the cycle does not come round to a question you have already
+answered.
 
 It lives at `~/.stoic-bot/journal.sqlite3` — **deliberately outside this
 folder**, because the corpus is a build artefact that `make clean` deletes and
@@ -275,8 +343,27 @@ stoic corpus
 |---|---|---|---|---|
 | *Meditations* | Marcus Aurelius | Meric Casaubon, 1634 | Project Gutenberg 2680 | `Meditations 4.7` |
 | *Discourses* | Epictetus | George Long, 1877 | Standard Ebooks | `Discourses 1.1` |
+| *Dialogues* — twelve works | Seneca | Aubrey Stewart, 1889 | Standard Ebooks | `On Anger 2.14` |
+
+Seneca's twelve are catalogued separately because that is how each is cited:
+*On Anger*, *On Benefits*, *On Clemency*, *On a Happy Life*, *On Leisure*, *On
+Peace of Mind*, *On Providence*, *On the Firmness of the Wise Person*, *On the
+Shortness of Life*, and the consolations *To Helvia*, *To Marcia* and *To
+Polybius*. The three with books are cited book.chapter; the rest by chapter.
 
 All public domain, cloned from git, all linking back to their source edition.
+2,382 passages in total.
+
+**A caveat on the Meditations, honestly stated.** Casaubon's sections are marked
+by roman numerals in running prose, and the parser does not find all of them:
+346 sections are recovered where a printed edition has roughly 490. A section it
+misses is not lost — it is absorbed into the one before it, so *Meditations 6.22*
+begins in the right place and runs on past where it should stop. Quotations from
+it are still verbatim, and the reference still points into the right book, but a
+line that belongs at 6.30 would be cited as 6.22. `stoic.ingest verify` now flags
+any section long enough to suggest this, and the two that remain — 6.22 and 10.23
+— are worth checking against a printed edition. The Discourses and the Dialogues
+are unaffected: both carry their numbering in markup rather than in prose.
 
 **Why these editions.** An edition is only usable here if it carries its own
 canonical numbering. The Standard Ebooks *Meditations* has George Long's text —
@@ -302,7 +389,14 @@ shipped with confidence.
 **Epictetus' *Enchiridion* and Seneca's *Moral Letters*.** Both belong here and
 both are public domain. No source edition has yet been found that carries their
 numbering in a form this pipeline can verify, so they are absent rather than
-guessed at. Seneca therefore has no works in the corpus and does not speak.
+guessed at.
+
+Seneca does speak, though, through the *Dialogues* — which turn out to be the
+better fit anyway. They are written to named people about particular troubles:
+a friend's anger, a mother's grief, a life spent on the wrong things. Where
+Marcus is writing privately to himself and Epictetus is teaching a room, Seneca
+is answering somebody. That shows up in retrieval: ask about anger and *On
+Anger* answers, ask about grief and the consolations do.
 
 Adding a work means adding an entry to `stoic/catalog.py` and a parser branch — the
 citation format, persona restrictions and verification all follow from that.

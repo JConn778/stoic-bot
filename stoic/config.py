@@ -49,6 +49,9 @@ class Settings:
     corpus_path: Path
     # Where what you brought and what came back is kept. None disables it.
     journal_path: Path | None
+    # The whisper model used to hear you, or None to keep the microphone
+    # off. Absent or unloadable means the same thing: no microphone.
+    whisper_model: str | None
 
     # Which backend answers, and how to reach it.
     provider: str
@@ -117,6 +120,19 @@ def _points_at_this_machine(url: str) -> bool:
     return host.startswith(("localhost", "127.0.0.1", "0.0.0.0", "[::1]", "host.docker.internal"))
 
 
+def _whisper_model() -> str | None:
+    """Which whisper model transcribes speech, if any.
+
+    Default `base.en`: about 150MB, accurate enough for someone describing
+    their week, and fast on a laptop. `tiny.en` is quicker and noticeably
+    worse; `small.en` is better and roughly three times the work.
+    """
+    setting = (os.environ.get("STOIC_LISTEN") or "").strip().lower()
+    if setting in {"off", "0", "no", "false"}:
+        return None
+    return os.environ.get("STOIC_WHISPER_MODEL", "base.en").strip() or None
+
+
 def _journal_path() -> Path | None:
     """Where to keep the journal, or None to keep none.
 
@@ -146,6 +162,7 @@ def load_settings() -> Settings:
             os.environ.get("STOIC_CORPUS_PATH", str(DEFAULT_CORPUS_PATH))
         ).expanduser(),
         journal_path=_journal_path(),
+        whisper_model=_whisper_model(),
         provider=provider,
         model=os.environ.get(
             "STOIC_MODEL", DEFAULT_LOCAL_MODEL if local else DEFAULT_ANTHROPIC_MODEL

@@ -51,35 +51,302 @@ function scrollToEnd() {
 
 /* ------------------------------------------------------------- starters */
 
-// Openings that map onto themes the corpus actually covers well. They stay
-// available for the whole conversation, not just the empty state.
-const STARTER_POOL = [
-  "My co-founder took credit for my work in front of the board.",
-  "I keep postponing a conversation I know I need to have.",
-  'What did the Stoics actually mean by "indifferents"?',
-  "I'm anxious about a decision I can't take back.",
-  "Someone I trusted let me down and I can't let it go.",
-  "I'm making good money and it feels pointless.",
-  "How do I stop replaying an argument at 2am?",
-  "I'm grieving and everyone expects me to be over it.",
-  "My work keeps getting judged by people who don't understand it.",
-  "How much should I care what my family thinks of my choices?",
-  "I want something badly and I'm not sure I should.",
-  "Everything feels urgent and I get nothing important done.",
+// Generated from stoic/starters.py - keep the two in step (tests/test_starters.py
+// fails if they drift). They name a state rather than a situation, so that any
+// day is a day one of them applies, and they do not change: the rail is a short
+// standing list, not a source of novelty.
+const STARTERS = [
+  "What is actually mine to control here?",
+  "I'm angry and it isn't fading.",
+  "I care too much what other people think.",
+  "I'm afraid of something that hasn't happened.",
+  "What am I putting off, and why?",
+  "I'm grieving and I don't know how to carry it.",
+  "Nothing is wrong and I still feel restless.",
 ];
 
-const STARTERS_SHOWN = 4;
-let starterOffset = 0;
-
 function renderStarters() {
-  const rail = document.getElementById("starter-rail");
-  const picks = [];
-  for (let i = 0; i < STARTERS_SHOWN; i++) {
-    picks.push(STARTER_POOL[(starterOffset + i) % STARTER_POOL.length]);
+  document.getElementById("starter-rail").innerHTML = STARTERS.map(
+    (text) => `<button type="button" class="starter">${escapeHtml(text)}</button>`
+  ).join("");
+}
+
+/* ---------------------------------------------------------------- speech */
+
+// Stoic-bot reads its answers aloud. Nothing here is a model or a service:
+// speechSynthesis is the same machinery that reads a PDF aloud in Preview, it
+// costs nothing, and only voices the browser reports as running on this
+// machine are used - so an answer is never sent anywhere to be spoken.
+//
+// Citation numbers are not read. An audiobook does not read footnotes aloud;
+// the numbers stay on screen, where they can be tapped.
+
+const SPEECH_KEY = "stoic-speak";
+const synth = window.speechSynthesis || null;
+
+// Chrome stops mid-utterance somewhere past a quarter minute of speech, so a
+// long answer is spoken as a run of short ones. Sentence-sized pieces also make
+// Stop feel immediate rather than "at the end of this paragraph".
+const SPEECH_CHUNK = 220;
+
+// A voice per philosopher, so the room sounds like a room. Keyed on speaker id
+// rather than assigned in arrival order, so Epictetus sounds the same tomorrow.
+// Pitch and rate carry the difference when the machine has fewer voices than
+// speakers, which is the common case.
+const VOICE_TUNING = {
+  epictetus: { index: 0, pitch: 0.95, rate: 1.0 },
+  seneca: { index: 1, pitch: 1.06, rate: 0.94 },
+  marcus: { index: 2, pitch: 0.88, rate: 0.9 },
+};
+const DEFAULT_TUNING = { index: 0, pitch: 1, rate: 0.96 };
+
+let speechOn = false;
+let localVoices = [];
+
+try {
+  speechOn = localStorage.getItem(SPEECH_KEY) === "on";
+} catch (error) {
+  speechOn = false; // Private browsing. Not a reason to fail.
+}
+
+function spokenText(text) {
+  // The same reference pattern renderBody turns into buttons, taken out along
+  // with the space before it, so "as he wrote [1]." is not read as
+  // "as he wrote ."
+  return text.replace(/\s*\[\d+\]/g, "").replace(/[ \t]{2,}/g, " ").trim();
+}
+
+function speechChunks(text) {
+  const pieces = [];
+  for (const paragraph of spokenText(text).split(/\n\s*\n/)) {
+    let rest = paragraph.replace(/\s+/g, " ").trim();
+    while (rest.length > SPEECH_CHUNK) {
+      const head = rest.slice(0, SPEECH_CHUNK);
+      const sentence = Math.max(
+        head.lastIndexOf(". "), head.lastIndexOf("? "), head.lastIndexOf("! ")
+      );
+      // Prefer a sentence end, but not one so early it leaves a stub.
+      const cut = sentence > 60 ? sentence + 1 : head.lastIndexOf(" ");
+      if (cut <= 0) break;
+      pieces.push(rest.slice(0, cut).trim());
+      rest = rest.slice(cut).trim();
+    }
+    if (rest) pieces.push(rest);
   }
-  rail.innerHTML = picks
-    .map((text) => `<button type="button" class="starter">${escapeHtml(text)}</button>`)
-    .join("");
+  return pieces.filter(Boolean);
+}
+
+function refreshVoices() {
+  // localService is the browser stating that a voice synthesises here. Some
+  // browsers list network-backed voices alongside the local ones, and those
+  // would send the answer away to be read. A check, not a hope - the same
+  // posture as verifying a citation rather than trusting it.
+  localVoices = (synth ? synth.getVoices() || [] : []).filter(
+    (voice) => voice.localService && /^en(-|_|$)/i.test(voice.lang)
+  );
+  updateSpeechToggle();
+}
+
+function updateSpeechToggle() {
+  const button = document.getElementById("speak");
+  if (!button) return;
+  // No local voice means the only way to speak would be to send the text
+  // somewhere. Then the feature is simply not offered.
+  const usable = Boolean(synth) && localVoices.length > 0;
+  button.hidden = !usable;
+  if (!usable) {
+    speechOn = false;
+    return;
+  }
+  button.setAttribute("aria-pressed", String(speechOn));
+  button.title = speechOn
+    ? "Answers are read aloud"
+    : "Answers are shown, not spoken";
+}
+
+function say(payload) {
+  if (!speechOn || !synth || !localVoices.length || !payload.text) return;
+  const tuning = VOICE_TUNING[payload.speaker_id] || DEFAULT_TUNING;
+  const voice = localVoices[tuning.index % localVoices.length];
+  for (const chunk of speechChunks(payload.text)) {
+    const utterance = new SpeechSynthesisUtterance(chunk);
+    utterance.voice = voice;
+    utterance.pitch = tuning.pitch;
+    utterance.rate = tuning.rate;
+    // The platform queues these, so the room speaks in turn rather than at once.
+    synth.speak(utterance);
+  }
+}
+
+function hush() {
+  if (synth) synth.cancel();
+}
+
+/* ------------------------------------------------------------- listening */
+
+// Speaking to it, rather than typing. The audio goes to this machine's own
+// server and no further: /api/listen runs whisper.cpp locally. The browser's
+// built-in SpeechRecognition would have been far less code and uploads the
+// recording to Apple or Google, which is the one thing this must not do.
+//
+// The decoding happens HERE, not on the server. Chrome records webm/opus and
+// Safari records mp4/aac, and each browser already contains a decoder for the
+// format it just chose - so it converts its own recording to the 16 kHz mono
+// WAV whisper wants, and the Python side needs no ffmpeg and no codec at all.
+
+const WHISPER_RATE = 16000;
+
+let canListen = false;    // set from /api/corpus; no microphone without a model
+let recorder = null;
+let recordedChunks = [];
+
+function writeAscii(view, offset, text) {
+  for (let i = 0; i < text.length; i++) view.setUint8(offset + i, text.charCodeAt(i));
+}
+
+function encodeWav(samples) {
+  const buffer = new ArrayBuffer(44 + samples.length * 2);
+  const view = new DataView(buffer);
+  writeAscii(view, 0, "RIFF");
+  view.setUint32(4, 36 + samples.length * 2, true);
+  writeAscii(view, 8, "WAVE");
+  writeAscii(view, 12, "fmt ");
+  view.setUint32(16, 16, true);   // PCM header length
+  view.setUint16(20, 1, true);    // PCM
+  view.setUint16(22, 1, true);    // mono
+  view.setUint32(24, WHISPER_RATE, true);
+  view.setUint32(28, WHISPER_RATE * 2, true);
+  view.setUint16(32, 2, true);    // block align
+  view.setUint16(34, 16, true);   // bits
+  writeAscii(view, 36, "data");
+  view.setUint32(40, samples.length * 2, true);
+  let at = 44;
+  for (let i = 0; i < samples.length; i++, at += 2) {
+    const clamped = Math.max(-1, Math.min(1, samples[i]));
+    view.setInt16(at, clamped < 0 ? clamped * 0x8000 : clamped * 0x7fff, true);
+  }
+  return new Blob([view], { type: "audio/wav" });
+}
+
+// Straight linear interpolation, used only when OfflineAudioContext refuses to
+// run at 16 kHz - some Safari versions insist on 44100. Whisper is trained on
+// speech recorded far worse than this; the resampling is not the weak link.
+function downsample(channel, from) {
+  const ratio = from / WHISPER_RATE;
+  const out = new Float32Array(Math.floor(channel.length / ratio));
+  for (let i = 0; i < out.length; i++) {
+    const at = i * ratio;
+    const low = Math.floor(at);
+    const high = Math.min(low + 1, channel.length - 1);
+    out[i] = channel[low] + (channel[high] - channel[low]) * (at - low);
+  }
+  return out;
+}
+
+async function toWav(blob) {
+  const bytes = await blob.arrayBuffer();
+  const Ctx = window.AudioContext || window.webkitAudioContext;
+  const ctx = new Ctx();
+  let decoded;
+  try {
+    decoded = await ctx.decodeAudioData(bytes);
+  } finally {
+    ctx.close();
+  }
+  try {
+    const frames = Math.max(1, Math.round(decoded.duration * WHISPER_RATE));
+    const offline = new OfflineAudioContext(1, frames, WHISPER_RATE);
+    const source = offline.createBufferSource();
+    source.buffer = decoded;
+    source.connect(offline.destination);
+    source.start();
+    const rendered = await offline.startRendering();
+    return encodeWav(rendered.getChannelData(0));
+  } catch (error) {
+    return encodeWav(downsample(decoded.getChannelData(0), decoded.sampleRate));
+  }
+}
+
+function setMicState(state) {
+  const button = document.getElementById("mic");
+  if (!button) return;
+  button.hidden = !canListen;
+  button.dataset.state = state;
+  button.setAttribute("aria-pressed", String(state === "recording"));
+  button.title = {
+    idle: "Speak your answer",
+    recording: "Stop and send",
+    working: "Working out what you said",
+  }[state] || "Speak your answer";
+  button.disabled = state === "working";
+}
+
+async function startRecording() {
+  // getUserMedia needs a secure context; 127.0.0.1 counts as one, so this
+  // works under `make serve` without any certificate.
+  let stream;
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+  } catch (error) {
+    setStatus("The microphone was not allowed.");
+    return;
+  }
+  hush();  // Do not record the answer that is still being read aloud.
+  recordedChunks = [];
+  recorder = new MediaRecorder(stream);
+  recorder.ondataavailable = (event) => {
+    if (event.data && event.data.size) recordedChunks.push(event.data);
+  };
+  recorder.onstop = async () => {
+    // Release the microphone as soon as it is no longer wanted; the browser
+    // shows a recording indicator for as long as a track is live.
+    stream.getTracks().forEach((track) => track.stop());
+    await transcribe(new Blob(recordedChunks, { type: recorder.mimeType }));
+  };
+  recorder.start();
+  setMicState("recording");
+  setStatus("Listening…");
+}
+
+async function transcribe(blob) {
+  setMicState("working");
+  setStatus("Working out what you said…");
+  try {
+    const wav = await toWav(blob);
+    const response = await fetch("/api/listen", {
+      method: "POST",
+      headers: { "Content-Type": "audio/wav" },
+      body: wav,
+    });
+    if (!response.ok) {
+      const detail = await response.json().catch(() => ({}));
+      throw new Error(detail.detail || `server returned ${response.status}`);
+    }
+    const heard = await response.json();
+    const said = (heard.text || "").trim();
+    if (!said) {
+      setStatus("Nothing was said, or it was too quiet to make out.");
+      return;
+    }
+    // Shown before it is sent, so a mis-hearing is visible rather than
+    // mysterious - and Stop is there if it got it wrong.
+    input.value = said;
+    setStatus("");
+    form.requestSubmit();
+  } catch (error) {
+    setStatus(`Could not transcribe: ${error.message}`);
+  } finally {
+    setMicState("idle");
+  }
+}
+
+function toggleRecording() {
+  if (recorder && recorder.state === "recording") {
+    recorder.stop();
+    recorder = null;
+    return;
+  }
+  startRecording();
 }
 
 /* ------------------------------------------------------------- rendering */
@@ -121,6 +388,17 @@ function addUserTurn(text) {
   scrollToEnd();
 }
 
+function sourceLines(turnId, citations) {
+  return (citations || [])
+    .map(
+      (c) =>
+        `<button type="button" class="source-line" data-turn="${turnId}" data-n="${c.n}">` +
+        `[${c.n}] <b>${escapeHtml(c.reference)}</b> — ${escapeHtml(c.author)}, ` +
+        `tr. ${escapeHtml(c.translator)} ${c.translation_year}</button>`
+    )
+    .join("");
+}
+
 function addAnswer(payload, kind) {
   const turnId = ++turnCounter;
   const citations = payload.citations || [];
@@ -147,23 +425,44 @@ function addAnswer(payload, kind) {
   }
 
   if (citations.length) {
-    const lines = citations
-      .map(
-        (c) =>
-          `<button type="button" class="source-line" data-turn="${turnId}" data-n="${c.n}">` +
-          `[${c.n}] <b>${escapeHtml(c.reference)}</b> — ${escapeHtml(c.author)}, ` +
-          `tr. ${escapeHtml(c.translator)} ${c.translation_year}</button>`
-      )
-      .join("");
-    parts.push(`<div class="sources">${lines}</div>`);
+    parts.push(`<div class="sources">${sourceLines(turnId, citations)}</div>`);
   }
 
   el.innerHTML = parts.join("");
   thread.appendChild(el);
   scrollToEnd();
 
+  say(payload);
   if (payload.closed) closeConversation();
   return citations.length;
+}
+
+// A turn built up as it arrives. Each paragraph has already passed citation
+// checking by the time it gets here, so appending is safe: nothing shown will
+// need taking back.
+function openStreamingTurn(payload) {
+  const turnId = ++turnCounter;
+  citationsByTurn.set(turnId, []);
+  const el = document.createElement("div");
+  el.className = "turn counsel streaming";
+  el.innerHTML = '<div class="body"></div><div class="sources"></div>';
+  thread.appendChild(el);
+  return { turnId, el, body: el.querySelector(".body"), sources: el.querySelector(".sources") };
+}
+
+function extendStreamingTurn(turn, payload) {
+  citationsByTurn.set(turn.turnId, payload.citations || []);
+  turn.body.insertAdjacentHTML(
+    "beforeend", renderBody(payload.text, turn.turnId, payload.citations)
+  );
+  turn.sources.innerHTML = sourceLines(turn.turnId, payload.citations || []);
+  scrollToEnd();
+  say(payload);
+}
+
+function closeStreamingTurn(turn, payload) {
+  turn.el.classList.remove("streaming");
+  if (payload.closed) closeConversation();
 }
 
 // Errors keep the question, so a failure never costs the user their typing.
@@ -232,6 +531,7 @@ function closeConversation() {
 }
 
 function startOver() {
+  hush();
   closed = false;
   challenge = null;
   history = [];
@@ -300,6 +600,7 @@ async function openCitation(turnId, n) {
    the rail — where "I have nothing to bring" already lives — and the composer
    then answers the challenge until it is let go. */
 async function startChallenge() {
+  hush();
   if (busy || closed) return;
   busy = true;
   const generation = ++statusGeneration;
@@ -343,6 +644,7 @@ async function startChallenge() {
 }
 
 async function answerChallenge(reply) {
+  hush();
   if (busy || closed) return;
   busy = true;
   const generation = ++statusGeneration;
@@ -428,6 +730,7 @@ async function readEvents(response, onEvent) {
 
 async function ask(question) {
   if (busy || closed) return;
+  hush();
   busy = true;
   const generation = ++statusGeneration;
   sendButton.disabled = true;
@@ -451,9 +754,26 @@ async function ask(question) {
     if (!response.ok || !response.body) throw new Error(`server returned ${response.status}`);
 
     let voices = 0;
+    let growing = null;   // the turn currently being written into, if any
     await readEvents(response, (event) => {
       if (event.type === "status") {
         setStatus(event.message, { cancellable: true, elapsedFrom: started });
+      } else if (event.type === "paragraph") {
+        // Verified already, so it can be shown and spoken now rather than
+        // held until the rest of the answer exists.
+        clearOpening();
+        if (!growing) growing = openStreamingTurn(event);
+        extendStreamingTurn(growing, event);
+        answered += `${event.text}\n\n`;
+        setStatus("Answering…", { cancellable: true, elapsedFrom: started });
+      } else if (event.type === "answered") {
+        voices += 1;
+        if (growing) closeStreamingTurn(growing, event);
+        growing = null;
+        const count = (event.citations || []).length;
+        setStatus(
+          `Answer ready${count ? `, ${count} citation${count === 1 ? "" : "s"}.` : "."}`
+        );
       } else if (event.type === "voice") {
         voices += 1;
         const count = addAnswer(event, event.speaker_id === "counsel" ? "counsel" : "voice");
@@ -538,6 +858,7 @@ input.addEventListener("keydown", (event) => {
 document.addEventListener("click", (event) => {
   if (event.target.closest("#cancel")) {
     if (inFlight) inFlight.abort();
+    hush();
     return;
   }
   if (event.target.closest(".restart")) {
@@ -568,9 +889,17 @@ document.addEventListener("click", (event) => {
   if (cite) openCitation(cite.dataset.turn, cite.dataset.n);
 });
 
-document.getElementById("shuffle").addEventListener("click", () => {
-  starterOffset = (starterOffset + STARTERS_SHOWN) % STARTER_POOL.length;
-  renderStarters();
+document.getElementById("mic").addEventListener("click", toggleRecording);
+
+document.getElementById("speak").addEventListener("click", () => {
+  speechOn = !speechOn;
+  if (!speechOn) hush();
+  try {
+    localStorage.setItem(SPEECH_KEY, speechOn ? "on" : "off");
+  } catch (error) {
+    // Nothing to do: the choice simply will not survive a reload.
+  }
+  updateSpeechToggle();
 });
 
 document.getElementById("drawer-close").addEventListener("click", () => drawer.close());
@@ -578,6 +907,9 @@ document.getElementById("drawer-close").addEventListener("click", () => drawer.c
 /* --------------------------------------------------------------- startup */
 
 renderStarters();
+
+refreshVoices();
+if (synth) synth.addEventListener("voiceschanged", refreshVoices);
 
 fetch("/api/corpus")
   .then((r) => r.json())
@@ -587,6 +919,8 @@ fetch("/api/corpus")
       footer.innerHTML = `<span class="bad">${escapeHtml(info.error)}</span>`;
       return;
     }
+    canListen = Boolean(info.listening);
+    setMicState("idle");
     const works = info.works
       .map((w) => `${escapeHtml(w.title)} (${w.passages})`)
       .join(" · ");

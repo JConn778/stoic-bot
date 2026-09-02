@@ -10,7 +10,7 @@ hammer the store hard enough to make that deterministic.
 import concurrent.futures
 
 from stoic import retrieval
-from tests.fixtures import build_fixture_store
+from tests.fixtures import ALL_FIXTURE_PASSAGES, build_fixture_store
 
 THREADS = 12
 ROUNDS = 40
@@ -55,6 +55,6 @@ def test_mixed_reads_from_many_threads_stay_consistent():
             return store.get("discourses:1.25") is not None
         if kind == 2:
             return len(store.locus_passages("discourses", "1.1")) == 2
-        return store.count() == 7
+        return store.count() == len(ALL_FIXTURE_PASSAGES)
 
     assert all(_run(work))

@@ -6,6 +6,7 @@ verifier that cannot fail is worth nothing.
 
 import pytest
 
+from stoic import catalog
 from stoic.corpus import CorpusStore
 from stoic.corpus.models import Passage, make_passage_id
 from stoic.ingest.verify import (
@@ -57,15 +58,21 @@ def build_complete_corpus() -> CorpusStore:
             )
         )
 
+    # Built from the catalogue rather than written out, so that adding a work
+    # cannot leave a hole here. `verify` reports a catalogued work with no
+    # passages as "not ingested at all" - correctly - and a hand-written
+    # fixture that has fallen behind fails for a reason that is not the bug.
     counter = 0
-    for book in range(1, 13):  # Meditations: 12 books
-        for section in range(1, 41):
-            add("meditations", "marcus_aurelius", f"{book}.{section}", counter)
-            counter += 1
-    for book, chapters in ((1, 30), (2, 26), (3, 26), (4, 13)):  # Discourses
-        for chapter in range(1, chapters + 1):
-            add("discourses", "epictetus", f"{book}.{chapter}", counter)
-            counter += 1
+    for work in catalog.WORKS.values():
+        divisions = work.expected_divisions or 1
+        nested = "\\." in work.locus_pattern
+        # Enough per division to clear the work's own minimum.
+        per = max(1, -(-work.expected_min_passages // divisions)) if nested else 1
+        for division in range(1, divisions + 1):
+            for chapter in range(1, per + 1):
+                locus = f"{division}.{chapter}" if nested else str(division)
+                add(work.id, work.author_id, locus, counter)
+                counter += 1
 
     store.add_passages(passages)
     store.finalize()
@@ -273,3 +280,44 @@ def test_sample_is_reproducible_by_seed(corpus, capsys, tmp_path):
     first = capsys.readouterr().out
     main(["--corpus", str(path), "sample", "--seed", "5"])
     assert capsys.readouterr().out == first
+
+
+def test_a_section_that_swallowed_its_neighbours_is_reported(corpus):
+    """The failure no other check can see.
+
+    A missed division marker leaves the numbering consecutive and the text
+    non-empty, so gaps and emptiness both pass. What it leaves is one section
+    carrying the words of several - and then a quotation from what should be
+    6.30 is cited as 6.22, and the quotation checker confirms it, because those
+    words are in the passage named. The reference is simply wrong.
+
+    This is how the Gutenberg Meditations was caught filing its appendix, its
+    glossary and Project Gutenberg's own licence under "Meditations 12.3".
+    """
+    from stoic.corpus.models import Passage, make_passage_id
+
+    ceiling = catalog.work("meditations").max_parts_per_locus
+    corpus.add_passages([
+        Passage(
+            id=make_passage_id("meditations", "4.7", part),
+            work_id="meditations",
+            author_id="marcus_aurelius",
+            locus="4.7",
+            part=part,
+            text=f"SYNTHETIC. Part {part} of a section that ran on and on.",
+            source_url="https://en.wikisource.org/wiki/SYNTHETIC/meditations/4.7",
+        )
+        for part in range(2, ceiling + 3)
+    ])
+    corpus.finalize()
+
+    check = next(c for c in run_checks(corpus) if c.name == "section lengths")
+    assert not check.ok
+    assert "Meditations 4.7" in check.detail
+
+
+def test_a_legitimately_long_chapter_is_not_reported(corpus):
+    """Discourses 4.1, "On freedom", really does run to forty-seven parts. The
+    ceiling is per work for exactly that reason."""
+    check = next(c for c in run_checks(corpus) if c.name == "section lengths")
+    assert check.ok

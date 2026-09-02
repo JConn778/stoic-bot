@@ -15,6 +15,7 @@ corpus, not taken on the model's word.
 from __future__ import annotations
 
 import re
+from typing import Sequence
 from dataclasses import dataclass, field
 
 from stoic.corpus.models import Passage
@@ -145,12 +146,25 @@ def validate(
     *,
     corpus_has: set[str] | None = None,
     require_citations: bool = True,
+    also_quotable: Sequence[str] = (),
 ) -> ValidationResult:
     """Check one model answer against the passages retrieved for its turn.
 
     `allowed` maps passage id -> Passage for everything the model was shown.
     `corpus_has` optionally lists ids that exist in the corpus but were not
     retrieved, which produces a more useful repair message.
+
+    `also_quotable` is text that may be quoted but never cited: in practice the
+    person's own words, from earlier in this conversation or from the journal.
+    Quoting somebody back to themselves is ordinary conversation, and without
+    this it would be a hard failure - the quotation checker would look for
+    their sentence in Epictetus, not find it, and withhold the answer.
+
+    It widens nothing about Stoic claims. Markers still resolve only against
+    `allowed`, so no journal entry can become a source for a claim about Stoic
+    teaching; the guarantee is untouched. All this decides is whether a pair of
+    quotation marks has to be found in the corpus or may be found in something
+    the person actually said.
     """
     text = normalize_markers(text, allowed)
     result = ValidationResult()
@@ -213,10 +227,11 @@ def validate(
         )
 
     # Quotations must appear verbatim in some passage the model was given.
-    haystacks = {pid: normalize_for_match(p.text) for pid, p in allowed.items()}
+    haystacks = [normalize_for_match(p.text) for p in allowed.values()]
+    haystacks.extend(normalize_for_match(said) for said in also_quotable if said)
     for quote in _quoted_spans(text):
         needle = normalize_for_match(quote)
-        if not any(needle in hay for hay in haystacks.values()):
+        if not any(needle in hay for hay in haystacks):
             result.violations.append(
                 Violation(
                     kind="unverified_quotation",
@@ -335,13 +350,19 @@ class RenderedAnswer:
     citations: list[dict]  # the referenced passages, in the same order
 
 
-def render(text: str, allowed: dict[str, Passage]) -> RenderedAnswer:
+def render(
+    text: str, allowed: dict[str, Passage], order: list[str] | None = None
+) -> RenderedAnswer:
     """Replace passage-id markers with numbered references for display.
 
     The citation body never appears inline: the answer keeps a compact marker,
     and the passage, its reference and its source link travel alongside.
+
+    Pass `order` - a list this mutates - to number across several calls. An
+    answer rendered a paragraph at a time as it streams must keep counting: the
+    third passage cited is [3] whether or not it appears in the first paragraph.
     """
-    order: list[str] = []
+    order = [] if order is None else order
 
     def substitute(match: re.Match) -> str:
         pid = match.group(1)

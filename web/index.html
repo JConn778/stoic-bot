@@ -52,14 +52,23 @@
     <button type="button" class="challenge-start" id="challenge-start">
       Today&#8217;s challenge
     </button>
-    <button type="button" class="starter-shuffle" id="shuffle"
-            aria-label="Show other suggested openings">&#8635;</button>
     <div class="starter-rail" id="starter-rail"></div>
   </div>
 
   <form id="composer" class="composer">
     <label class="visually-hidden" for="input">Your message</label>
     <textarea id="input" rows="1" placeholder="What are you working through?" required></textarea>
+    <!-- Hidden until a voice that speaks on this machine is available; there is
+         no fallback to a network voice. -->
+    <!-- Hidden until the server reports a speech model it can actually load. -->
+    <button type="button" class="mic" id="mic" data-state="idle" aria-pressed="false" hidden>
+      <span class="visually-hidden">Speak instead of typing</span>
+      <span aria-hidden="true" class="mic-dot"></span>
+    </button>
+    <button type="button" class="speak" id="speak" aria-pressed="false" hidden>
+      <span class="visually-hidden">Read answers aloud</span>
+      <span aria-hidden="true">Speak</span>
+    </button>
     <button type="submit" id="send">Ask</button>
   </form>
 

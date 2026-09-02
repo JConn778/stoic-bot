@@ -15,6 +15,7 @@ from stoic import challenges, citations, prompts, retrieval
 from stoic.citations import ValidationResult
 from stoic.config import Settings
 from stoic.corpus import CorpusStore, Passage
+from stoic.journal import Journal
 from stoic.personas import all_personas
 from stoic.providers import Provider, ProviderError, build_provider
 from stoic.retrieval import Retrieval
@@ -81,9 +82,19 @@ class StoicEngine:
         settings: Settings,
         provider: Provider | None = None,
         client=None,
+        journal: Journal | None = None,
     ):
         self.store = store
         self.settings = settings
+        # None when journalling is off, or when the file cannot be written.
+        # Either way the rest of the engine behaves identically: a journal is
+        # worth having and not worth refusing to answer over.
+        if journal is not None:
+            self.journal = journal
+        elif settings.journal_path is not None:
+            self.journal = Journal.open(settings.journal_path)
+        else:
+            self.journal = None
         if provider is not None:
             self.provider = provider
         elif client is not None:
@@ -93,6 +104,12 @@ class StoicEngine:
             self.provider = AnthropicProvider(settings, client=client)
         else:
             self.provider = build_provider(settings)
+
+    def _record(self, **fields) -> None:
+        """Note a turn, if there is a journal. Never raises."""
+        if self.journal is None:
+            return
+        self.journal.record(**fields)
 
     # ----------------------------------------------------------- model calls
 
@@ -337,6 +354,17 @@ class StoicEngine:
         )
         # The cap is enforced here, not left to the model's discretion.
         pressed = press_count < challenges.MAX_PRESSES and answer.text.rstrip().endswith("?")
+        self._record(
+            kind="challenge",
+            asked=challenge,
+            said=reply,
+            reply=answer.text,
+            speaker=answer.speaker,
+            form_id=form_id,
+            theme=theme,
+            citations=answer.citations,
+            grounded=answer.grounded,
+        )
         return answer, pressed
 
     # ----------------------------------------------------------------- modes
@@ -371,7 +399,7 @@ class StoicEngine:
             f"{prompts.sources_block(retrieval.format_sources_block(found.hits), thin=found.is_thin(self.settings.relevance_floor))}"
             f"\n\n---\n\nThe person says:\n\n{question}"
         )
-        return self._generate_verified(
+        answer = self._generate_verified(
             system=prompts.COUNSEL_SYSTEM,
             user_content=user_content,
             history=history,
@@ -380,6 +408,15 @@ class StoicEngine:
             speaker_id="counsel",
             may_close=True,
         )
+        self._record(
+            kind="counsel",
+            asked=question,
+            reply=answer.text,
+            speaker=answer.speaker,
+            citations=answer.citations,
+            grounded=answer.grounded,
+        )
+        return answer
 
     def council(
         self,

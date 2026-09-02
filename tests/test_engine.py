@@ -68,6 +68,9 @@ COUNCIL_SCRIPT = {
 def make_settings(**overrides) -> Settings:
     defaults = dict(
         corpus_path=Path("unused.sqlite3"),
+        # No journal by default. A test must never read or write the real one:
+        # it is the only file here that cannot be regenerated.
+        journal_path=None,
         provider="anthropic",
         model="claude-opus-5",
         base_url="http://localhost:11434/v1",

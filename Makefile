@@ -1,4 +1,4 @@
-.PHONY: install setup corpus verify stats sample serve check doctor doctor-fix ollama test clean
+.PHONY: install setup corpus verify stats sample serve check journal doctor doctor-fix ollama test clean
 
 install:
 	python3 -m pip install -e ".[dev]"
@@ -38,6 +38,11 @@ serve:
 # turns and counts. Worth running whenever you change STOIC_MODEL.
 check:
 	@python3 -m stoic.cli check
+
+# What you have worked through. Kept outside this folder, so updating by
+# replacing it does not delete your record.
+journal:
+	@python3 -m stoic.cli journal
 
 # Is anything on this machine redirecting Anthropic apps at a local model?
 # That is what breaks signing in to them — not Ollama itself. Reports only;

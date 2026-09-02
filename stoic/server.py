@@ -82,6 +82,10 @@ class ChallengeReplyRequest(BaseModel):
     # interface starting and not.
     theme: Optional[str] = Field(default=None, max_length=40)
     press_count: int = Field(default=0, ge=0, le=10)
+    # The exchange so far. Without it the model has no record of what was just
+    # said, which is how it came to tell someone they had said nothing about
+    # Stoicism immediately after they wrote three paragraphs about it.
+    history: list[dict] = Field(default_factory=list)
 
 
 class AskRequest(BaseModel):
@@ -257,12 +261,18 @@ def challenge_reply(request: ChallengeReplyRequest) -> StreamingResponse:
     engine = _engine
 
     def produce() -> dict:
+        history = [
+            Turn(role=h.get("role", "user"), content=str(h.get("content", "")))
+            for h in request.history
+            if h.get("role") in {"user", "assistant"} and h.get("content")
+        ][-8:]
         answer, pressed = engine.answer_challenge(
             request.challenge,
             request.answer,
             form_id=request.form_id,
             theme=request.theme,
             press_count=request.press_count,
+            history=history,
         )
         # Three outcomes, not two. `pressed=False` used to mean "the challenge
         # is finished", but a clarification is also not a press, and closing

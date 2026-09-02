@@ -32,7 +32,7 @@ from pathlib import Path
 # install either.
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from stoic import catalog, challenges, prompts  # noqa: E402
+from stoic import catalog, challenges, citations, prompts  # noqa: E402
 from stoic.config import load_settings
 from stoic.lexicon import CONCEPT_LEXICON
 from stoic.textutil import STOPWORDS
@@ -74,6 +74,10 @@ def build(corpus_path: Path) -> dict:
         },
         "authorWorks": catalog.AUTHOR_WORKS,
         "lexicon": [[list(t), list(v)] for t, v in CONCEPT_LEXICON],
+        # Wording that presents something as Stoic teaching. The hosted build
+        # requires a citation per claim, exactly as the Python does, so these
+        # patterns are exported rather than retyped into JavaScript.
+        "doctrinal": list(citations._DOCTRINAL),
         "stopwords": sorted(STOPWORDS),
         "prompts": {
             "counsel": prompts.COUNSEL_SYSTEM,

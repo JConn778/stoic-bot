@@ -440,6 +440,13 @@ const MARKER = /\[\[([a-z_]+:[0-9]+(?:\.[0-9]+)*(?:\/[0-9]+)?)\]\]/g;
 const LOOSE_ID = /\[\[?\s*([a-z_]+)\s*:\s*([0-9]+(?:\.[0-9]+)*(?:\/[0-9]+)?)\s*\]?\]/gi;
 const LOOSE_LABEL = /\[\[?\s*([A-Z][A-Za-z.' ]{2,30}?)\s+([0-9]+(?:\.[0-9]+)*)\s*\]?\]/g;
 const QUOTE = /["“]([^"“”]{12,600})["”]/g;
+/* Wording that presents something as Stoic teaching rather than as the
+   speaker's own reading of the person. Port of citations.makes_doctrinal_claim.
+   A citation is required per CLAIM, not per message: replying to what someone
+   said about their own life is not a claim about Stoic thought, and demanding
+   a citation for it withheld sincere answers. */
+const DOCTRINAL = new RegExp(D.doctrinal.join("|"), "i");
+function makesDoctrinalClaim(paragraph){ return DOCTRINAL.test(paragraph); }
 const MIN_QUOTED_WORDS = 6, UNCITED_PARAGRAPH_WORDS = 28;
 
 /* Rewrites near-miss syntax, but ONLY when the result names a passage that was
@@ -493,16 +500,13 @@ function validate(text, allowed, requireCitations = true){
   }
   if (requireCitations){
     for (const para of text.split(/\n\s*\n/).map(s => s.trim()).filter(Boolean)){
-      if (para.split(/\s+/).length < UNCITED_PARAGRAPH_WORDS) continue;
       if (/\[\[[a-z_]+:[0-9]/.test(para)) continue;
+      if (!makesDoctrinalClaim(para)) continue;
       if (para.trimEnd().endsWith("?")) continue;
       const low = para.toLowerCase();
-      if (["surviving","do not address","does not address","no passage","cannot ground","outside what","?"].some(h => low.includes(h))) continue;
-      violations.push({hard: false, detail:
-        `This paragraph states a Stoic position with no citation: "${para.slice(0,110)}…". Cite the passage it rests on or cut it.`});
-    }
-    if (!cited.length && text.split(/\s+/).length > 40){
-      violations.push({hard: true, detail: "The answer cited no passages at all."});
+      if (["surviving","do not address","does not address","no passage","cannot ground","outside what"].some(h => low.includes(h))) continue;
+      violations.push({hard: true, detail:
+        `This states a position as Stoic teaching with no citation: "${para.slice(0,110)}…". Cite the passage it rests on, or say it as your own reading rather than as what the Stoics held.`});
     }
   }
   return {text, violations, cited, ok: !violations.some(v => v.hard)};
@@ -527,9 +531,28 @@ useCap("sample").then(s => {
 
 const wait = ms => new Promise(r => setTimeout(r, ms));
 
+/* The exchange so far. Without it every turn arrived with no memory of the
+   last one, so a philosopher could tell someone they had said nothing
+   immediately after they wrote three paragraphs. */
+let history = [];
+const HISTORY_TURNS = 6;      // kept short: the 64 KiB input cap includes SOURCES
+const HISTORY_CHARS = 1500;   // one long answer must not crowd out the passages
+
+function remember(role, content){
+  if (!content) return;
+  history.push({role, content: String(content).slice(0, HISTORY_CHARS)});
+  history = history.slice(-HISTORY_TURNS);
+}
+
 async function ask(system, sources, userText){
   if (!sample) throw {code: "not_granted", message: "no model"};
   const content = `${system}\n\nSOURCES\n${sources}\n\n---\n${userText}`;
+  // Turns must start and end on a user turn, so drop any leading assistant
+  // turn rather than sending a shape the API will reject.
+  const prior = history.slice(history.findIndex(m => m.role === "user"));
+  const input = prior.length && prior[0].role === "user"
+    ? [...prior, {role: "user", content}]
+    : content;
   // Deliberately NOT streamed: unverified text is exactly what this project
   // exists to keep off the screen.
   //
@@ -537,12 +560,12 @@ async function ask(system, sources, userText){
   // retry. Backing off once is not looping: a page that retried on a timer
   // would keep spending the viewer's quota while they watched.
   try{
-    const {text} = await sample(content, {modelTier: "default", cache: false});
+    const {text} = await sample(input, {modelTier: "default", cache: false});
     return text;
   } catch(e){
     if (e && e.code === "rate_limited"){
       await wait(6000);
-      const {text} = await sample(content, {modelTier: "default", cache: false});
+      const {text} = await sample(input, {modelTier: "default", cache: false});
       return text;
     }
     throw e;
@@ -598,6 +621,15 @@ function renderProse(target, text, allowed){
     p.append(para.slice(last));
     p.normalize();
     target.append(p);
+  }
+}
+
+/* Only a verified answer enters the history. An withheld draft is not
+   something the philosophers said, and feeding it back would let a rejected
+   claim shape the next turn. */
+function rememberAnswer(result){
+  if (result && typeof result === "object" && result.ok && result.text){
+    remember("assistant", result.text);
   }
 }
 
@@ -734,7 +766,7 @@ async function runRoom(turn, question){
     s.textContent = `${a.name} is answering`;
     const r = await grounded(D.prompts.counsel, hits, question);
     if (!r.ok) continue;
-    turn.append(renderVoice(a.name, r));
+    rememberAnswer(r); turn.append(renderVoice(a.name, r));
     spoken.push({name: a.name, text: r.text});
   }
   if (!spoken.length){
@@ -770,7 +802,7 @@ async function startChallenge(){
     if (!r.ok){
       turn.append(renderVoice("Today's challenge", D.prompts.verificationFailed, {withheld: true}));
     } else {
-      turn.append(renderVoice("Today's challenge", r));
+      rememberAnswer(r); turn.append(renderVoice("Today's challenge", r));
       challenge = {...c, text: r.text, hits, presses: 0};
       box.placeholder = "Answer from the day you actually had";
       renderRail();
@@ -843,7 +875,7 @@ async function runChallengeReply(turn, answer){
     turn.append(renderVoice("Today's challenge", D.prompts.verificationFailed, {withheld: true}));
     return;
   }
-  turn.append(renderVoice("Today's challenge", r));
+  rememberAnswer(r); turn.append(renderVoice("Today's challenge", r));
   // A press is a question back. The cap is enforced here, in code, not left
   // to the model's discretion — a challenge that cannot be satisfied is a nag.
   const pressed = challenge.presses < D.challenge.maxPresses && r.text.trimEnd().endsWith("?");
@@ -868,7 +900,7 @@ function closeConversation(){
   again.focus();
 }
 function startOver(){
-  closed = false; challenge = null;
+  closed = false; challenge = null; history = [];
   box.disabled = false; send.disabled = false;
   box.placeholder = "What are you working through?";
   thread.textContent = "";
@@ -911,6 +943,7 @@ function offerRetry(turn, text){
 
 async function runTurn(turn, text){
   setBusy(true);
+  remember("user", text);
   try{
     if (challenge) await runChallengeReply(turn, text);
     else if (document.querySelector('input[name=mode]:checked').value === "room") await runRoom(turn, text);

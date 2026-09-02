@@ -319,6 +319,8 @@ async function startChallenge() {
       addAnswer(event, "challenge");
       if (event.grounded) {
         challenge = { text: event.text, form_id: event.form_id, theme: event.theme, presses: 0 };
+        history.push({ role: "assistant", content: event.text.trim() });
+        history = history.slice(-8);
         input.placeholder = "Your answer";
         setStatus("Answer in your own words. It does not have to be flattering.");
       }
@@ -361,6 +363,9 @@ async function answerChallenge(reply) {
         form_id: challenge.form_id,
         theme: challenge.theme,
         press_count: challenge.presses,
+        // Send the exchange so far, so a reply can refer to what was just
+        // said. Without it the model has no record of the conversation.
+        history,
       }),
       signal: inFlight.signal,
     });
@@ -368,6 +373,9 @@ async function answerChallenge(reply) {
     await readEvents(response, (event) => {
       if (event.type !== "voice") return;
       addAnswer(event, "challenge");
+      history.push({ role: "user", content: reply });
+      if (event.text) history.push({ role: "assistant", content: event.text.trim() });
+      history = history.slice(-8);
       if (event.clarified) {
         // They asked what the challenge meant. It is still unanswered, and
         // asking costs nothing: the press budget is untouched and the
@@ -498,6 +506,12 @@ async function ask(question) {
 
 /* ---------------------------------------------------------------- events */
 
+// Asking for the challenge in words, rather than tapping the button, should
+// work. Deliberately narrow — it must name the challenge, so "what would today
+// look like if I took your challenge seriously?" stays an ordinary question.
+const ASKS_FOR_CHALLENGE =
+  /^(?:can i (?:have|get)|give me|show me|let'?s (?:do|have|try)|i(?:'| a)?m ready for|start|begin)?\s*(?:the\s+|my\s+)?(?:today'?s?\s+)?challenge\b|^challenge(?:\s+me)?[.!?]*$|^what'?s? (?:the\s+)?(?:today'?s?\s+)?challenge\b/i;
+
 form.addEventListener("submit", (event) => {
   event.preventDefault();
   const question = input.value.trim();
@@ -505,6 +519,7 @@ form.addEventListener("submit", (event) => {
   input.value = "";
   input.style.height = "auto";
   if (challenge) answerChallenge(question);
+  else if (ASKS_FOR_CHALLENGE.test(question)) startChallenge();
   else ask(question);
 });
 

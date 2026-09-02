@@ -32,7 +32,7 @@ from pathlib import Path
 # install either.
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from stoic import catalog, challenges, citations, prompts  # noqa: E402
+from stoic import catalog, challenges, citations, prompts, starters  # noqa: E402
 from stoic.config import load_settings
 from stoic.lexicon import CONCEPT_LEXICON
 from stoic.textutil import STOPWORDS
@@ -79,6 +79,9 @@ def build(corpus_path: Path) -> dict:
         # patterns are exported rather than retyped into JavaScript.
         "doctrinal": list(citations._DOCTRINAL),
         "stopwords": sorted(STOPWORDS),
+        # The rail. Exported rather than retyped so the phone build offers the
+        # same openings as the served app, in the same order.
+        "starters": list(starters.STARTERS),
         "prompts": {
             "counsel": prompts.COUNSEL_SYSTEM,
             "synthesis": prompts.SYNTHESIS_SYSTEM,

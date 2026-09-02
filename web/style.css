@@ -238,21 +238,6 @@ main.main {
 
 .turn.challenge .speaker { color: var(--accent); }
 
-.starter-shuffle {
-  flex: 0 0 auto;
-  width: 30px;
-  height: 30px;
-  border: 1px solid var(--control-border);
-  border-radius: 999px;
-  background: var(--panel);
-  color: var(--ink-faint);
-  font-size: 15px;
-  line-height: 1;
-  cursor: pointer;
-}
-
-.starter-shuffle:hover { border-color: var(--accent); color: var(--accent); }
-
 .turn { margin-bottom: 26px; max-width: var(--measure); }
 
 .turn.user {

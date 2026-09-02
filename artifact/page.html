@@ -975,14 +975,7 @@ box.addEventListener("keydown", e => {
 });
 
 /* ===================================================================== rail */
-const STARTERS = [
-  "My co-founder took credit for my work in front of the board.",
-  "I keep postponing a conversation I need to have.",
-  "I can't stop refreshing news that upsets me.",
-  "Someone I love is ill and I can do nothing about it.",
-  "I was passed over for a promotion I deserved.",
-  "What does it actually mean to say something is 'not up to me'?",
-];
+const STARTERS = D.starters;
 const rail = document.getElementById("rail");
 function renderRail(){
   rail.textContent = "";
@@ -998,9 +991,11 @@ function renderRail(){
   c.onclick = startChallenge;
   rail.append(c);
   for (const s of STARTERS){
-    const b = el("button", null, s.length > 46 ? s.slice(0, 44) + "…" : s);
+    // Not truncated: the rail already scrolls, and an opening clipped to
+    // "I'm grieving and I don't know how to c…" is one you cannot read
+    // before you tap it.
+    const b = el("button", null, s);
     b.type = "button";
-    b.title = s;
     b.onclick = () => { box.value = s; box.focus(); composer.requestSubmit(); };
     rail.append(b);
   }

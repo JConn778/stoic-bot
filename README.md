@@ -225,6 +225,58 @@ Council mode makes one call per speaking philosopher plus a synthesis, so a
 single "room" turn is about four calls — free but slower locally, billed per
 token on Anthropic.
 
+### Speaking and listening
+
+You can have it read its answers aloud, and answer it by speaking. Both run on
+this machine.
+
+**Reading aloud** needs nothing installed — it is your operating system's own
+speech synthesis, the same thing that reads a PDF aloud in Preview. There is a
+**Speak** toggle beside Ask. Only voices the browser reports as running locally
+are used, so an answer is never sent anywhere to be spoken; if your machine has
+none, the toggle is not offered rather than quietly falling back to a network
+voice.
+
+Citation numbers are not read out. An audiobook does not read footnotes aloud —
+the numbers stay on screen where you can tap them. A *withheld* answer is
+spoken, though: after a question, silence would read as a crash rather than as
+the verifier doing its job.
+
+The default macOS voices sound dated. The good ones are a free download under
+**System Settings → Accessibility → Spoken Content → System Voice → Manage
+Voices**, and the difference is not subtle.
+
+**Being heard** needs a speech model, fetched once:
+
+```bash
+make whisper                  # base.en, about 150MB
+make whisper WHISPER=small.en # better and slower
+```
+
+Then a microphone appears beside Ask. This is whisper.cpp running locally — the
+browser's own speech recognition would have been a fraction of the code and
+uploads your recording to Apple or Google, and what gets said to this program is
+exactly what `.env.example` warns about: work, grief, illness, money. Hide it
+again with `STOIC_LISTEN=off`.
+
+The model is kept outside this folder, like the journal, so updating does not
+delete it. Nothing is downloaded unless you run `make whisper`: a first
+`make serve` will not silently pull hundreds of megabytes.
+
+### Answers arrive as they are written
+
+An answer is shown and spoken a paragraph at a time, as soon as each paragraph
+has passed citation checking — rather than after the whole thing is finished,
+which on a local model is ten or fifteen seconds of nothing.
+
+This does not loosen the guarantee, and it is worth saying why. Every check made
+is decided by the passages retrieved *before* the model started writing, so a
+paragraph checked on its own gets exactly the verdict it would get inside the
+whole answer. Nothing unverified is ever shown. If a later paragraph fails, the
+verified ones stand and it stops there and says so; if the *first* one fails,
+nothing has been shown yet, so it quietly regenerates the whole answer as it
+always did.
+
 ### Looking back
 
 What you brought and what came back is kept, so a practice is something you can

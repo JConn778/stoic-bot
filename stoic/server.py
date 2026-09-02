@@ -177,8 +177,51 @@ def ask(request: AskRequest) -> StreamingResponse:
         try:
             if request.mode == "counsel":
                 yield _sse({"type": "status", "message": "Searching the texts"})
-                answer = engine.counsel(request.question, history)
-                yield _sse({"type": "voice", **answer.as_dict()})
+                # Paragraphs are pushed onto a queue by the engine's callback
+                # and drained here, so each one reaches the browser the moment
+                # it has passed checking rather than at the end of the answer.
+                pieces: queue.Queue = queue.Queue()
+                box: dict = {}
+
+                def run_counsel() -> None:
+                    try:
+                        box["answer"] = engine.counsel(
+                            request.question,
+                            history,
+                            on_paragraph=lambda text, cites: pieces.put((text, cites)),
+                        )
+                    except Exception as exc:  # noqa: BLE001 - reported to client
+                        box["error"] = str(exc)
+                    finally:
+                        pieces.put(None)
+
+                worker = threading.Thread(target=run_counsel, daemon=True)
+                worker.start()
+                streamed = False
+                while True:
+                    piece = pieces.get()
+                    if piece is None:
+                        break
+                    text, cites = piece
+                    streamed = True
+                    yield _sse({
+                        "type": "paragraph",
+                        "speaker": "Stoic counsel",
+                        "speaker_id": "counsel",
+                        "text": text,
+                        "citations": cites,
+                    })
+                worker.join()
+                if "error" in box:
+                    yield _sse({"type": "error", "message": box["error"]})
+                else:
+                    answer = box["answer"]
+                    # Either the closing metadata for what was already sent, or
+                    # the whole answer when it never streamed.
+                    yield _sse({
+                        "type": "answered" if streamed else "voice",
+                        **answer.as_dict(),
+                    })
             else:
                 yield _sse({"type": "status", "message": "Convening the room"})
                 events: queue.Queue = queue.Queue()

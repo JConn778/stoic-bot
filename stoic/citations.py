@@ -335,13 +335,19 @@ class RenderedAnswer:
     citations: list[dict]  # the referenced passages, in the same order
 
 
-def render(text: str, allowed: dict[str, Passage]) -> RenderedAnswer:
+def render(
+    text: str, allowed: dict[str, Passage], order: list[str] | None = None
+) -> RenderedAnswer:
     """Replace passage-id markers with numbered references for display.
 
     The citation body never appears inline: the answer keeps a compact marker,
     and the passage, its reference and its source link travel alongside.
+
+    Pass `order` - a list this mutates - to number across several calls. An
+    answer rendered a paragraph at a time as it streams must keep counting: the
+    third passage cited is [3] whether or not it appears in the first paragraph.
     """
-    order: list[str] = []
+    order = [] if order is None else order
 
     def substitute(match: re.Match) -> str:
         pid = match.group(1)

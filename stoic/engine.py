@@ -11,7 +11,7 @@ import concurrent.futures
 from dataclasses import dataclass, field
 from typing import Callable, Iterable, Sequence
 
-from stoic import challenges, citations, prompts, retrieval
+from stoic import challenges, citations, prompts, retrieval, streaming
 from stoic.citations import ValidationResult
 from stoic.config import Settings
 from stoic.corpus import CorpusStore, Passage
@@ -116,6 +116,9 @@ class StoicEngine:
     def _complete(self, system: str, messages: list[dict], *, effort: str = "high") -> str:
         return self.provider.complete(system, messages, effort=effort)
 
+    def _can_stream(self) -> bool:
+        return callable(getattr(self.provider, "stream", None))
+
     # ------------------------------------------------------------ generation
 
     def _corpus_ids_for(self, markers: Iterable[str]) -> set[str]:
@@ -208,6 +211,108 @@ class StoicEngine:
             grounded=False,
             withheld_reason="verification",
             notes=[v.detail for v in (last_result.violations if last_result else [])],
+        )
+
+    def _generate_streaming(
+        self,
+        *,
+        system: str,
+        user_content: str,
+        history: Sequence[Turn],
+        allowed: dict[str, Passage],
+        speaker: str,
+        speaker_id: str,
+        on_paragraph,
+        effort: str = "high",
+        may_close: bool = False,
+        require_citations: bool = True,
+    ) -> Answer | None:
+        """Verify and hand over each paragraph as the model finishes writing it.
+
+        The guarantee is untouched. Every check `validate` makes is decided by
+        the passages retrieved before generation began, so a paragraph checked
+        alone gets the same verdict it would get inside the whole answer - and
+        nothing unverified is ever handed over. What changes is only *when* the
+        verified parts arrive: on a local model that is ten seconds of silence
+        turned into an answer that begins immediately.
+
+        Returns None when the caller should fall back to `_generate_verified`,
+        which happens whenever nothing has been handed over yet. That keeps the
+        repair round - regenerate and try again - for the case it was written
+        for, and avoids the one thing streaming cannot do, which is unsay
+        something already spoken.
+        """
+        messages = [{"role": t.role, "content": t.content} for t in history]
+        messages.append({"role": "user", "content": user_content})
+
+        stream = streaming.ParagraphStream()
+        order: list[str] = []          # citation numbering, continued across calls
+        kept: list[str] = []           # the rendered paragraphs handed over
+        citations_so_far: list[dict] = []
+        closed = False
+        failure = None
+
+        def take(paragraph: str) -> bool:
+            """Check one finished paragraph. False means stop the answer here."""
+            nonlocal closed, failure
+            if may_close and prompts.CLOSE_SENTINEL in paragraph:
+                closed = True
+            paragraph = paragraph.replace(prompts.CLOSE_SENTINEL, "").strip()
+            if not paragraph:
+                return True
+            paragraph = citations.normalize_markers(paragraph, allowed)
+            result = citations.validate(
+                paragraph,
+                allowed,
+                corpus_has=self._corpus_ids_for(citations.extract_markers(paragraph)),
+                require_citations=require_citations,
+            )
+            if not result.ok:
+                failure = result
+                return False
+            rendered = citations.render(paragraph, allowed, order)
+            kept.append(rendered.text)
+            citations_so_far[:] = rendered.citations
+            on_paragraph(rendered.text, rendered.citations)
+            return True
+
+        try:
+            for delta in self.provider.stream(system, messages, effort=effort):
+                for paragraph in stream.feed(delta):
+                    if not take(paragraph):
+                        break
+                if failure is not None:
+                    break
+            else:
+                for paragraph in stream.finish():
+                    if not take(paragraph):
+                        break
+        except ProviderError:
+            # Nothing has been shown yet if this fired before the first
+            # paragraph; if it fired after, the caller still gets what was
+            # verified. Either way `complete` will report the outage properly.
+            if not kept:
+                return None
+
+        if not kept:
+            return None
+
+        if failure is not None:
+            # Paragraphs already handed over were each verified and stand. The
+            # rest cannot be sourced, and saying so is the honest end - a
+            # retraction is not available once something has been spoken.
+            note = prompts.STREAM_CUT_SHORT
+            kept.append(note)
+            on_paragraph(note, citations_so_far)
+
+        return Answer(
+            speaker=speaker,
+            speaker_id=speaker_id,
+            text="\n\n".join(kept),
+            citations=citations_so_far,
+            grounded=True,
+            closed=closed,
+            notes=[v.detail for v in (failure.violations if failure else [])],
         )
 
     # ------------------------------------------------------------ challenges
@@ -369,8 +474,21 @@ class StoicEngine:
 
     # ----------------------------------------------------------------- modes
 
-    def counsel(self, question: str, history: Sequence[Turn] = ()) -> Answer:
-        """A single grounded voice working the problem with the user."""
+    def counsel(
+        self,
+        question: str,
+        history: Sequence[Turn] = (),
+        on_paragraph=None,
+    ) -> Answer:
+        """A single grounded voice working the problem with the user.
+
+        Given `on_paragraph`, each paragraph is handed over the moment it has
+        passed citation checking rather than at the end - which is the whole
+        difference between an answer that begins now and one that begins in
+        fifteen seconds. It falls back to generating the answer whole whenever
+        the provider cannot stream, or when the first paragraph fails and a
+        repair round is still worth trying.
+        """
         found = retrieval.retrieve(
             self.store, question, limit=self.settings.passages_per_query
         )
@@ -399,15 +517,28 @@ class StoicEngine:
             f"{prompts.sources_block(retrieval.format_sources_block(found.hits), thin=found.is_thin(self.settings.relevance_floor))}"
             f"\n\n---\n\nThe person says:\n\n{question}"
         )
-        answer = self._generate_verified(
-            system=prompts.COUNSEL_SYSTEM,
-            user_content=user_content,
-            history=history,
-            allowed=found.passages,
-            speaker="Stoic counsel",
-            speaker_id="counsel",
-            may_close=True,
-        )
+        answer = None
+        if on_paragraph is not None and self._can_stream():
+            answer = self._generate_streaming(
+                system=prompts.COUNSEL_SYSTEM,
+                user_content=user_content,
+                history=history,
+                allowed=found.passages,
+                speaker="Stoic counsel",
+                speaker_id="counsel",
+                on_paragraph=on_paragraph,
+                may_close=True,
+            )
+        if answer is None:
+            answer = self._generate_verified(
+                system=prompts.COUNSEL_SYSTEM,
+                user_content=user_content,
+                history=history,
+                allowed=found.passages,
+                speaker="Stoic counsel",
+                speaker_id="counsel",
+                may_close=True,
+            )
         self._record(
             kind="counsel",
             asked=question,

@@ -388,6 +388,17 @@ function addUserTurn(text) {
   scrollToEnd();
 }
 
+function sourceLines(turnId, citations) {
+  return (citations || [])
+    .map(
+      (c) =>
+        `<button type="button" class="source-line" data-turn="${turnId}" data-n="${c.n}">` +
+        `[${c.n}] <b>${escapeHtml(c.reference)}</b> — ${escapeHtml(c.author)}, ` +
+        `tr. ${escapeHtml(c.translator)} ${c.translation_year}</button>`
+    )
+    .join("");
+}
+
 function addAnswer(payload, kind) {
   const turnId = ++turnCounter;
   const citations = payload.citations || [];
@@ -414,15 +425,7 @@ function addAnswer(payload, kind) {
   }
 
   if (citations.length) {
-    const lines = citations
-      .map(
-        (c) =>
-          `<button type="button" class="source-line" data-turn="${turnId}" data-n="${c.n}">` +
-          `[${c.n}] <b>${escapeHtml(c.reference)}</b> — ${escapeHtml(c.author)}, ` +
-          `tr. ${escapeHtml(c.translator)} ${c.translation_year}</button>`
-      )
-      .join("");
-    parts.push(`<div class="sources">${lines}</div>`);
+    parts.push(`<div class="sources">${sourceLines(turnId, citations)}</div>`);
   }
 
   el.innerHTML = parts.join("");
@@ -432,6 +435,34 @@ function addAnswer(payload, kind) {
   say(payload);
   if (payload.closed) closeConversation();
   return citations.length;
+}
+
+// A turn built up as it arrives. Each paragraph has already passed citation
+// checking by the time it gets here, so appending is safe: nothing shown will
+// need taking back.
+function openStreamingTurn(payload) {
+  const turnId = ++turnCounter;
+  citationsByTurn.set(turnId, []);
+  const el = document.createElement("div");
+  el.className = "turn counsel streaming";
+  el.innerHTML = '<div class="body"></div><div class="sources"></div>';
+  thread.appendChild(el);
+  return { turnId, el, body: el.querySelector(".body"), sources: el.querySelector(".sources") };
+}
+
+function extendStreamingTurn(turn, payload) {
+  citationsByTurn.set(turn.turnId, payload.citations || []);
+  turn.body.insertAdjacentHTML(
+    "beforeend", renderBody(payload.text, turn.turnId, payload.citations)
+  );
+  turn.sources.innerHTML = sourceLines(turn.turnId, payload.citations || []);
+  scrollToEnd();
+  say(payload);
+}
+
+function closeStreamingTurn(turn, payload) {
+  turn.el.classList.remove("streaming");
+  if (payload.closed) closeConversation();
 }
 
 // Errors keep the question, so a failure never costs the user their typing.
@@ -723,9 +754,26 @@ async function ask(question) {
     if (!response.ok || !response.body) throw new Error(`server returned ${response.status}`);
 
     let voices = 0;
+    let growing = null;   // the turn currently being written into, if any
     await readEvents(response, (event) => {
       if (event.type === "status") {
         setStatus(event.message, { cancellable: true, elapsedFrom: started });
+      } else if (event.type === "paragraph") {
+        // Verified already, so it can be shown and spoken now rather than
+        // held until the rest of the answer exists.
+        clearOpening();
+        if (!growing) growing = openStreamingTurn(event);
+        extendStreamingTurn(growing, event);
+        answered += `${event.text}\n\n`;
+        setStatus("Answering…", { cancellable: true, elapsedFrom: started });
+      } else if (event.type === "answered") {
+        voices += 1;
+        if (growing) closeStreamingTurn(growing, event);
+        growing = null;
+        const count = (event.citations || []).length;
+        setStatus(
+          `Answer ready${count ? `, ${count} citation${count === 1 ? "" : "s"}.` : "."}`
+        );
       } else if (event.type === "voice") {
         voices += 1;
         const count = addAnswer(event, event.speaker_id === "counsel" ? "counsel" : "voice");

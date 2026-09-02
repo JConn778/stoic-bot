@@ -47,9 +47,46 @@ class OpenAICompatibleProvider:
     def _urlopen(request, timeout):
         return urllib.request.urlopen(request, timeout=timeout)
 
-    def complete(
+    def stream(
         self, system: str, messages: Sequence[dict], *, effort: str = "high"
-    ) -> str:
+    ):
+        """Yield the answer in pieces as the model produces it.
+
+        Same request as `complete` with `stream` turned on, and the same errors
+        raised the same way, so a caller can fall back to `complete` without
+        having to translate anything.
+        """
+        request = self._request(system, messages, stream=True)
+        try:
+            with self._open(request, self.settings.request_timeout) as response:
+                for line in response:
+                    line = line.decode("utf-8", "replace").strip()
+                    if not line.startswith("data:"):
+                        continue
+                    body = line[5:].strip()
+                    if body == "[DONE]":
+                        return
+                    try:
+                        chunk = json.loads(body)
+                    except json.JSONDecodeError:
+                        # Keep-alives and comments are not fatal; a malformed
+                        # chunk is not worth losing a whole answer over.
+                        continue
+                    for choice in chunk.get("choices") or []:
+                        piece = (choice.get("delta") or {}).get("content")
+                        if piece:
+                            yield piece
+        except urllib.error.HTTPError as exc:
+            raise ProviderError(self._http_hint(exc)) from exc
+        except urllib.error.URLError as exc:
+            raise ProviderError(self._offline_hint(exc)) from exc
+        except TimeoutError as exc:
+            raise ProviderError(
+                f"The model at {self.settings.base_url} did not answer within "
+                f"{self.settings.request_timeout}s."
+            ) from exc
+
+    def _request(self, system: str, messages: Sequence[dict], *, stream: bool):
         payload = {
             "model": self.settings.model,
             "messages": [{"role": "system", "content": system}, *messages],
@@ -57,17 +94,22 @@ class OpenAICompatibleProvider:
             # small models fall into at 0.
             "temperature": 0.3,
             "max_tokens": MAX_TOKENS,
-            "stream": False,
+            "stream": stream,
         }
         headers = {"Content-Type": "application/json"}
         if self.settings.api_key:
             headers["Authorization"] = f"Bearer {self.settings.api_key}"
-
-        url = f"{self.settings.base_url}/chat/completions"
-        request = urllib.request.Request(
-            url, data=json.dumps(payload).encode("utf-8"), headers=headers, method="POST"
+        return urllib.request.Request(
+            f"{self.settings.base_url}/chat/completions",
+            data=json.dumps(payload).encode("utf-8"),
+            headers=headers,
+            method="POST",
         )
 
+    def complete(
+        self, system: str, messages: Sequence[dict], *, effort: str = "high"
+    ) -> str:
+        request = self._request(system, messages, stream=False)
         try:
             with self._open(request, self.settings.request_timeout) as response:
                 body = json.loads(response.read().decode("utf-8"))

@@ -237,6 +237,14 @@ NO_MATERIAL_CLOSING = (
     "more to work with."
 )
 
+# Said when an answer was being spoken paragraph by paragraph and a later
+# paragraph failed checking. The verified part stands; this is the end of it.
+# Plainer than the whole-answer message because some of the answer did arrive.
+STREAM_CUT_SHORT = (
+    "I had more to say, but I could not trace it to a passage, so I am "
+    "stopping there rather than guessing."
+)
+
 VERIFICATION_FAILED_MESSAGE = (
     "I drafted an answer twice and it failed my own citation check both times — "
     "the claims weren't traceable to specific passages. Rather than show you "

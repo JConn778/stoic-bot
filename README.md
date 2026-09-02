@@ -225,6 +225,28 @@ Council mode makes one call per speaking philosopher plus a synthesis, so a
 single "room" turn is about four calls — free but slower locally, billed per
 token on Anthropic.
 
+### Looking back
+
+What you brought and what came back is kept, so a practice is something you can
+look at rather than only something you did.
+
+```bash
+stoic journal                 # the last ten entries
+stoic journal --day 2026-09-02
+stoic journal --export        # all of it, as JSON
+stoic journal --forget-all    # asks first
+```
+
+It lives at `~/.stoic-bot/journal.sqlite3` — **deliberately outside this
+folder**, because the corpus is a build artefact that `make clean` deletes and
+`make setup` rebuilds in a second, while the journal is the one thing here that
+cannot be regenerated. Replacing the project folder to update it is normal;
+anything kept inside would go with it.
+
+Move it with `STOIC_JOURNAL_PATH`, or turn it off entirely with
+`STOIC_JOURNAL=off`. Nothing is sent anywhere: it is a SQLite file on your disk,
+and if it cannot be written the answer still arrives.
+
 **Is the model you picked good enough?** Don't take anyone's word for it —
 measure:
 

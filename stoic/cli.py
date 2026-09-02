@@ -10,6 +10,7 @@ from stoic import catalog
 from stoic.config import load_settings
 from stoic.corpus import CorpusStore, CorpusUnavailable
 from stoic.engine import Answer, StoicEngine
+from stoic.journal import Journal
 
 WRAP = 84
 
@@ -154,6 +155,72 @@ def cmd_check(args: argparse.Namespace) -> int:
     return 0 if verified else 1
 
 
+def _open_journal():
+    settings = load_settings()
+    if settings.journal_path is None:
+        print(
+            "Journalling is off (STOIC_JOURNAL=off). Remove that to start "
+            "keeping a record.",
+            file=sys.stderr,
+        )
+        return None
+    journal = Journal.open(settings.journal_path)
+    if journal is None:
+        print(f"error: could not open {settings.journal_path}", file=sys.stderr)
+    return journal
+
+
+def cmd_journal(args: argparse.Namespace) -> int:
+    """Look back at what was asked and answered."""
+    journal = _open_journal()
+    if journal is None:
+        return 1
+
+    if args.export:
+        print(journal.export())
+        return 0
+
+    if args.forget_all:
+        # Irreversible, so it asks — the only prompt in the program.
+        print(f"This deletes all {journal.count()} entries from {journal.path}.")
+        if input("Type 'delete' to confirm: ").strip() != "delete":
+            print("Left alone.")
+            return 1
+        print(f"Deleted {journal.forget_all()} entries.")
+        return 0
+
+    if journal.count() == 0:
+        print(f"Nothing recorded yet.  ({journal.path})")
+        print("Answer a challenge or ask a question and it will be kept here.")
+        return 0
+
+    entries = journal.on_day(args.day) if args.day else journal.recent(args.count)
+    if not entries:
+        print(f"Nothing recorded on {args.day}.")
+        return 0
+
+    print(f"\033[2m{journal.path}  ({journal.count()} entries)\033[0m\n")
+    for e in reversed(entries) if not args.day else entries:
+        head = f"{e.day}  {e.kind}"
+        if e.theme:
+            head += f" · {e.theme}"
+        print(f"\033[1m{head}\033[0m")
+        if e.asked:
+            print(textwrap.fill(e.asked, WRAP, initial_indent="  ", subsequent_indent="  "))
+        if e.said:
+            print("\n  \033[2myou said\033[0m")
+            print(textwrap.fill(e.said, WRAP, initial_indent="  ", subsequent_indent="  "))
+        if e.reply:
+            label = e.speaker or "reply"
+            print(f"\n  \033[2m{label}\033[0m")
+            print(textwrap.fill(e.reply, WRAP, initial_indent="  ", subsequent_indent="  "))
+        if e.citations:
+            refs = ", ".join(c.get("reference", "") for c in e.citations)
+            print(f"\n  \033[2m{refs}\033[0m")
+        print()
+    return 0
+
+
 def cmd_corpus(args: argparse.Namespace) -> int:
     settings = load_settings()
     try:
@@ -190,6 +257,15 @@ def main(argv: list[str] | None = None) -> int:
         "check", help="test whether the configured model can cite within the rules"
     )
     check.set_defaults(func=cmd_check)
+
+    journal = sub.add_parser("journal", help="look back at what you have worked through")
+    journal.add_argument("--count", type=int, default=10, help="how many recent entries")
+    journal.add_argument("--day", help="a single day, as YYYY-MM-DD")
+    journal.add_argument("--export", action="store_true", help="print the whole journal as JSON")
+    journal.add_argument(
+        "--forget-all", action="store_true", help="delete everything (asks first)"
+    )
+    journal.set_defaults(func=cmd_journal)
 
     args = parser.parse_args(argv)
     return args.func(args)

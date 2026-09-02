@@ -9,6 +9,13 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_CORPUS_PATH = REPO_ROOT / "data" / "corpus.sqlite3"
 
+# Deliberately OUTSIDE the project directory. The corpus is a build artifact —
+# `make clean` deletes it and `make setup` rebuilds it in a second. The journal
+# is the one thing here that cannot be regenerated, and replacing the project
+# folder is a normal way to update, so anything kept inside it would be lost
+# every time.
+DEFAULT_JOURNAL_PATH = Path.home() / ".stoic-bot" / "journal.sqlite3"
+
 # Provider identifiers. "local" is the friendly name for anything speaking the
 # OpenAI chat-completions dialect: Ollama, LM Studio, llama.cpp's server, and
 # hosted services like OpenRouter or Groq all expose the same shape.
@@ -40,6 +47,8 @@ def _load_dotenv() -> None:
 @dataclass(frozen=True)
 class Settings:
     corpus_path: Path
+    # Where what you brought and what came back is kept. None disables it.
+    journal_path: Path | None
 
     # Which backend answers, and how to reach it.
     provider: str
@@ -108,6 +117,18 @@ def _points_at_this_machine(url: str) -> bool:
     return host.startswith(("localhost", "127.0.0.1", "0.0.0.0", "[::1]", "host.docker.internal"))
 
 
+def _journal_path() -> Path | None:
+    """Where to keep the journal, or None to keep none.
+
+    STOIC_JOURNAL=off turns it off; STOIC_JOURNAL_PATH moves it.
+    """
+    if (os.environ.get("STOIC_JOURNAL") or "").strip().lower() in {"off", "0", "no", "false"}:
+        return None
+    return Path(
+        os.environ.get("STOIC_JOURNAL_PATH", str(DEFAULT_JOURNAL_PATH))
+    ).expanduser()
+
+
 def _int_env(name: str, default: int) -> int:
     try:
         return int(os.environ[name])
@@ -124,6 +145,7 @@ def load_settings() -> Settings:
         corpus_path=Path(
             os.environ.get("STOIC_CORPUS_PATH", str(DEFAULT_CORPUS_PATH))
         ).expanduser(),
+        journal_path=_journal_path(),
         provider=provider,
         model=os.environ.get(
             "STOIC_MODEL", DEFAULT_LOCAL_MODEL if local else DEFAULT_ANTHROPIC_MODEL

@@ -229,35 +229,78 @@ def validate(
                 )
             )
 
+    # A citation is required per CLAIM, not per message.
+    #
+    # This used to be two checks: a soft warning on any long paragraph without a
+    # marker, and a hard failure if the whole answer cited nothing at all. That
+    # pair contradicted the rule the model is actually given, which ends: "The
+    # citation requirement applies to claims about Stoic philosophy, not to
+    # plain conversation." The model was told it could converse, did so, and was
+    # then withheld for it — so replying to what someone said about their own
+    # life produced a refusal.
+    #
+    # It was also weaker than it looked: an answer citing one passage could make
+    # three unsourced claims about Stoic thought and pass, because the only
+    # per-paragraph check was soft. Requiring the citation where the claim is
+    # made is stricter where it matters and silent where it should be.
     if require_citations:
         for paragraph in _paragraphs(text):
-            if len(paragraph.split()) < UNCITED_PARAGRAPH_WORDS:
-                continue
             if MARKER_RE.search(paragraph):
+                continue
+            if not makes_doctrinal_claim(paragraph):
                 continue
             if _is_exempt(paragraph):
                 continue
             result.violations.append(
                 Violation(
-                    kind="uncited_paragraph",
-                    severity=SOFT,
+                    kind="uncited_claim",
+                    severity=HARD,
                     detail=(
-                        "This paragraph states a Stoic position with no citation: "
-                        f'"{paragraph[:110]}…". Cite the passage it rests on or '
-                        "cut it."
+                        "This states a position as Stoic teaching with no "
+                        f'citation: "{paragraph[:110]}…". Cite the passage it '
+                        "rests on, or say it as your own reading rather than "
+                        "as what the Stoics held."
                     ),
                 )
             )
-
-    if require_citations and not result.cited_ids and len(text.split()) > 40:
-        result.violations.append(
-            Violation(
-                kind="no_citations",
-                severity=HARD,
-                detail="The answer cited no passages at all.",
-            )
-        )
     return result
+
+
+# Wording that presents something as Stoic teaching rather than as the speaker's
+# own reading of the person in front of them. Deliberately narrow and explicit,
+# in the same style as challenges.is_non_answer: it names the act of
+# attributing. "What you're describing sounds like managing other people's
+# estimate of you" is the speaker thinking with someone and needs no citation;
+# "the Stoics held that reputation is indifferent" is a claim about the texts
+# and does.
+#
+# A false negative here is not a hole in the guarantee. Every marker is still
+# checked against the passages supplied this turn, and every quotation against
+# the text it is attributed to; those run unconditionally and catch invention.
+# This check is about sourcing an assertion, not about preventing fabrication.
+_DOCTRINAL = (
+    r"\bthe\s+stoics?\b",
+    r"\bstoicism\b",
+    r"\bstoic\s+(philosophy|thought|view|doctrine|teaching|position|tradition)\b",
+    r"\b(epictetus|marcus|aurelius|seneca|zeno|chrysippus|cleanthes)\b[^.?!]{0,40}?"
+    r"\b(said|says|wrote|writes|held|holds|taught|teaches|argued|argues|"
+    r"believed|believes|thought|thinks|calls|called|insists|insisted)\b",
+    r"\baccording\s+to\b",
+    r"\bin\s+the\s+(meditations|discourses|enchiridion|encheiridion)\b",
+    r"\bas\s+(he|she|they)\s+(put|puts|wrote|writes|says|said)\s+it\b",
+    r"\b(he|she|they)\s+(wrote|writes)\b",
+)
+_DOCTRINAL_RE = re.compile("|".join(_DOCTRINAL), re.IGNORECASE)
+
+
+def makes_doctrinal_claim(paragraph: str) -> bool:
+    """True when a paragraph asserts something as Stoic teaching.
+
+    What it must NOT catch is ordinary conversation about the person's own
+    situation, which the grounding rule explicitly permits and which a citation
+    would only make stilted.
+    """
+    return bool(_DOCTRINAL_RE.search(paragraph))
 
 
 def _paragraphs(text: str) -> list[str]:

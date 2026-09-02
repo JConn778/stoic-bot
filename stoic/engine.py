@@ -242,6 +242,7 @@ class StoicEngine:
         form_id: str,
         theme: str | None = None,
         press_count: int = 0,
+        history: Sequence[Turn] = (),
     ) -> tuple[Answer, bool]:
         """Judge a reply to a challenge. Returns (answer, pressed).
 
@@ -278,7 +279,7 @@ class StoicEngine:
                     + "\n\n---\n\n"
                     + prompts.challenge_clarify_prompt(challenge, reply)
                 ),
-                history=(),
+                history=history,
                 allowed=found.passages,
                 speaker="Today's challenge",
                 speaker_id="challenge",
@@ -326,7 +327,10 @@ class StoicEngine:
         answer = self._generate_verified(
             system=prompts.CHALLENGE_REPLY_SYSTEM,
             user_content=user_content,
-            history=(),
+            # Without the exchange so far the model has no record of what was
+            # said, and can tell someone they have said nothing about Stoicism
+            # when they have just written three paragraphs about it.
+            history=history,
             allowed=found.passages,
             speaker="Today's challenge",
             speaker_id="challenge",

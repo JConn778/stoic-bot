@@ -77,7 +77,12 @@ def test_quotation_matching_survives_punctuation_and_case_differences():
     assert result.ok, [v.detail for v in result.violations]
 
 
-def test_flags_a_long_uncited_paragraph_softly():
+def test_an_uncited_doctrinal_claim_is_rejected_even_beside_a_cited_one():
+    """Citing somewhere does not license claiming everywhere.
+
+    This used to pass: the per-paragraph check was soft, so an answer that
+    cited one passage could assert anything it liked in every other paragraph.
+    """
     store = build_fixture_store()
     allowed = allowed_from(store, ["discourses:1.25"])
     text = (
@@ -87,8 +92,8 @@ def test_flags_a_long_uncited_paragraph_softly():
         "That much is grounded [[discourses:1.25]]."
     )
     result = citations.validate(text, allowed)
-    assert result.ok  # soft only
-    assert any(v.kind == "uncited_paragraph" for v in result.violations)
+    assert not result.ok
+    assert any(v.kind == "uncited_claim" for v in result.violations)
 
 
 def test_questions_back_to_the_user_need_no_citation():
@@ -103,13 +108,57 @@ def test_questions_back_to_the_user_need_no_citation():
     assert not any(v.kind == "uncited_paragraph" for v in result.violations)
 
 
-def test_answer_with_no_citations_at_all_is_rejected():
+def test_an_uncited_answer_that_only_asserts_doctrine_is_rejected():
     store = build_fixture_store()
     allowed = allowed_from(store, ["discourses:1.25"])
     text = " ".join(["The Stoic view is that you should simply endure this calmly."] * 6)
     result = citations.validate(text, allowed)
     assert not result.ok
-    assert any(v.kind == "no_citations" for v in result.violations)
+    assert any(v.kind == "uncited_claim" for v in result.violations)
+
+
+def test_a_conversational_reply_needs_no_citation_at_all():
+    """The defect this whole change exists for.
+
+    Someone answered a challenge with three paragraphs about their own life and
+    asked what the philosopher made of it. A reply that engages with THEM makes
+    no claim about Stoic thought, so it cited nothing — and the old rule
+    ("cited nothing and over 40 words") withheld it. A sincere answer earned a
+    refusal. The rule the model is actually given has always said the citation
+    requirement applies to claims about Stoic philosophy, not to conversation;
+    this is the enforcement finally agreeing with it.
+    """
+    store = build_fixture_store()
+    allowed = allowed_from(store, ["discourses:1.25"])
+    text = (
+        "What you are describing is not really about the cloak. It is about "
+        "which people you are willing to be taught by, and you have already "
+        "noticed that you sort them before they open their mouths.\n\n"
+        "You said you would listen harder to the professor than to the man on "
+        "the street saying the identical sentence. That is the part worth "
+        "sitting with, and you got there yourself."
+    )
+    result = citations.validate(text, allowed)
+    assert result.ok, [v.detail for v in result.violations]
+    assert result.cited_ids == []
+
+
+def test_conversation_is_not_a_route_around_the_guarantee():
+    """Not requiring a citation is not the same as permitting invention."""
+    store = build_fixture_store()
+    allowed = allowed_from(store, ["discourses:1.25"])
+    fabricated = citations.validate(
+        "That is worth sitting with, and it is what he meant [[meditations:99.99]].",
+        allowed,
+    )
+    assert not fabricated.ok
+
+    misquoted = citations.validate(
+        'You are right about that, and as he put it, "a sentence that appears '
+        'in no surviving Stoic text whatsoever" [[discourses:1.25]].',
+        allowed,
+    )
+    assert not misquoted.ok
 
 
 def test_render_numbers_markers_in_order_of_appearance():

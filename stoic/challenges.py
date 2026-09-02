@@ -19,7 +19,6 @@ explicit non-answer.
 from __future__ import annotations
 
 import datetime as _dt
-import hashlib
 import re
 from dataclasses import dataclass
 
@@ -126,18 +125,91 @@ def query_for_theme(theme: str) -> str | None:
     return None
 
 
-def for_date(day: _dt.date | None = None) -> tuple[ChallengeForm, str, str]:
+def _rotation() -> list[tuple[str, str]]:
+    """Every (form, theme) pairing, in an order that spreads the themes evenly.
+
+    The first version drew the form from one hash of the date and the theme from
+    another, independently - which clumps. Over a sample month "reputation",
+    "judgement" and "loss" each came up five times while "control" and "desire"
+    came up once, and the same theme returned inside three days on ten
+    occasions. Posed once a day that does not read as variety; it reads as a
+    machine picking at random, which is what it was.
+
+    So the themes simply take turns: day `i` gets theme `i % 10`, which spreads
+    them perfectly - each one every tenth day, none ever twice running - and the
+    form is stepped alongside so the pairing still changes.
+
+    Every pairing appears once per cycle as long as `len(THEMES) + 1` and
+    `len(FORMS)` share no factor. That holds at 10 and 6, and a test says so,
+    because adding an eleventh theme would quietly break it: 12 and 6 share a
+    factor, and the rotation would then reach ten of its sixty pairings.
+    """
+    themes = [theme for theme, _ in THEMES]
+    return [
+        (FORMS[(i + i // len(themes)) % len(FORMS)].id, themes[i % len(themes)])
+        for i in range(len(themes) * len(FORMS))
+    ]
+
+
+ROTATION = _rotation()
+
+
+# Below this an overlap is coincidence. "Should I buy a house? The mortgage
+# worries me." scores zero against every theme; the ones that genuinely match
+# score seven or eight.
+THEME_FLOOR = 3
+
+
+def theme_for(text: str) -> str | None:
+    """Which theme this is about, or None if it is not about any of them.
+
+    The themes are the only vocabulary this program has for what a piece of
+    writing is *about*, and the lexicon already knows that "temper" and "angry"
+    belong together even though they share no letters. That is what makes a
+    journal searchable: two entries written weeks apart in different words are
+    findable because they are about the same thing.
+    """
+    from stoic import lexicon
+
+    words = set(lexicon.expand(text))
+    if not words:
+        return None
+    best, score = None, 0
+    for name, query in THEMES:
+        overlap = len(words & set(lexicon.expand(query)))
+        if overlap > score:
+            best, score = name, overlap
+    return best if score >= THEME_FLOOR else None
+
+
+def for_date(
+    day: _dt.date | None = None,
+    recent: list[tuple[str, str]] | None = None,
+) -> tuple[ChallengeForm, str, str]:
     """Pick the day's form and theme. Stable for a given date, different the next.
 
     Deterministic rather than random so that a challenge does not change when
     the page is reloaded, and so two people comparing notes on the same day are
     talking about the same question.
+
+    `recent` is the (form, theme) pairings already worked through lately, newest
+    first, from the journal. The rotation alone keeps sixty days between
+    repeats; this covers the case it cannot see - somebody who answers most days
+    for months, where the cycle comes round again. A pairing already answered is
+    stepped over rather than posed twice.
     """
     day = day or _dt.date.today()
-    digest = hashlib.sha256(day.isoformat().encode("utf-8")).digest()
-    form = FORMS[digest[0] % len(FORMS)]
-    name, query = THEMES[digest[1] % len(THEMES)]
-    return form, name, query
+    avoid = set(recent or ())
+    start = day.toordinal() % len(ROTATION)
+    form_id, name = ROTATION[start]
+    if avoid:
+        for step in range(len(ROTATION)):
+            candidate = ROTATION[(start + step) % len(ROTATION)]
+            if candidate not in avoid:
+                form_id, name = candidate
+                break
+    form = next(f for f in FORMS if f.id == form_id)
+    return form, name, query_for_theme(name)
 
 
 # Explicit non-answers. Deliberately narrow: a short reply can be an excellent

@@ -203,14 +203,70 @@ class Journal:
         date, which repeats a pairing roughly once a fortnight. With a record of
         what was actually posed, that can simply be avoided.
         """
-        with self._lock:
-            rows = self.conn.execute(
-                "SELECT DISTINCT form_id, theme FROM entries "
-                "WHERE kind = 'challenge' AND form_id IS NOT NULL "
-                "ORDER BY id DESC LIMIT ?",
-                (days,),
-            ).fetchall()
+        try:
+            with self._lock:
+                rows = self.conn.execute(
+                    "SELECT DISTINCT form_id, theme FROM entries "
+                    "WHERE kind = 'challenge' AND form_id IS NOT NULL "
+                    "ORDER BY id DESC LIMIT ?",
+                    (days,),
+                ).fetchall()
+        except sqlite3.Error:
+            # As in `related`: this feeds the day's challenge, and an unreadable
+            # journal should cost the de-duplication, not the challenge.
+            return []
         return [(r["form_id"], r["theme"]) for r in rows if r["theme"]]
+
+    def related(self, query: str, limit: int = 3, *, scan: int = 300) -> list[Entry]:
+        """Earlier entries that bear on what is being asked now.
+
+        This is the thing the journal was for. Being asked about attention
+        again is more useful when what you said about it three weeks ago is in
+        the room; without this the journal only ever records, and a record
+        nothing reads is a diary in a drawer.
+
+        Matching reuses the retrieval vocabulary rather than inventing a second
+        one, so "my temper" finds the evening you wrote about anger. The floor
+        is deliberately high: a weak match dragged into the prompt is worse than
+        no match, because it invites the model to connect two things that are
+        not connected.
+        """
+        from stoic import challenges
+        from stoic.textutil import content_words
+
+        try:
+            history = self.recent(scan)
+        except sqlite3.Error:
+            # Read paths that feed an answer swallow their errors for the same
+            # reason writes do: a journal that cannot be read is not a reason to
+            # lose the answer somebody is waiting for. The CLI's own reads are
+            # left to raise, because there the error *is* the output.
+            return []
+
+        # The theme carries most of the weight. Two entries about the same thing
+        # written a month apart rarely share many words - "I lost my temper"
+        # and "I am angry" have only "I" in common - but they land on the same
+        # theme, which is what makes this findable at all.
+        theme = challenges.theme_for(query)
+        wanted = set(content_words(query))
+
+        scored: list[tuple[int, Entry]] = []
+        for entry in history:
+            if not (entry.said or entry.asked):
+                continue
+            words = set(content_words(f"{entry.asked} {entry.said}"))
+            overlap = len(wanted & words)
+            same_theme = bool(theme) and entry.theme == theme
+            if not same_theme and overlap < 3:
+                # Without a shared theme, a couple of shared words is
+                # coincidence, and a weak match dragged into the prompt is
+                # worse than none: it invites the model to connect two things
+                # that are not connected.
+                continue
+            scored.append((overlap + (5 if same_theme else 0), entry))
+
+        scored.sort(key=lambda pair: (pair[0], pair[1].id), reverse=True)
+        return [entry for _, entry in scored[:limit]]
 
     def count(self) -> int:
         with self._lock:

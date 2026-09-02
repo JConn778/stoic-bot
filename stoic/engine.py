@@ -142,6 +142,7 @@ class StoicEngine:
         effort: str = "high",
         may_close: bool = False,
         require_citations: bool = True,
+        also_quotable: Sequence[str] = (),
     ) -> Answer:
         """Generate, verify against the corpus, and repair once if needed.
 
@@ -186,6 +187,7 @@ class StoicEngine:
                 allowed,
                 corpus_has=self._corpus_ids_for(citations.extract_markers(raw)),
                 require_citations=require_citations,
+                also_quotable=also_quotable,
             )
             last_result = result
             if result.ok:
@@ -226,6 +228,7 @@ class StoicEngine:
         effort: str = "high",
         may_close: bool = False,
         require_citations: bool = True,
+        also_quotable: Sequence[str] = (),
     ) -> Answer | None:
         """Verify and hand over each paragraph as the model finishes writing it.
 
@@ -266,6 +269,7 @@ class StoicEngine:
                 allowed,
                 corpus_has=self._corpus_ids_for(citations.extract_markers(paragraph)),
                 require_citations=require_citations,
+                also_quotable=also_quotable,
             )
             if not result.ok:
                 failure = result
@@ -324,7 +328,10 @@ class StoicEngine:
         supports it, and it cites that passage. The *form* of the question comes
         from `stoic.challenges` and is product design, not a Stoic claim.
         """
-        form, theme, query = challenges.for_date(day)
+        # What has already been worked through lately, so the cycle does not
+        # come back round to a challenge that was answered a fortnight ago.
+        recent = self.journal.recent_pairings() if self.journal else None
+        form, theme, query = challenges.for_date(day, recent=recent)
         found = retrieval.retrieve(
             self.store, query, limit=self.settings.passages_per_query
         )
@@ -513,9 +520,16 @@ class StoicEngine:
                 notes=["No passage in the corpus matched this question."],
             )
 
+        # What they have said before about this, if anything. Their words are
+        # quotable but never citable - see `citations.validate`.
+        earlier = self.journal.related(question) if self.journal else []
+        earlier_block = prompts.earlier_block(earlier)
+        quotable = [f"{e.asked} {e.said}" for e in earlier]
+
         user_content = (
             f"{prompts.sources_block(retrieval.format_sources_block(found.hits), thin=found.is_thin(self.settings.relevance_floor))}"
-            f"\n\n---\n\nThe person says:\n\n{question}"
+            + (f"\n\n---\n\n{earlier_block}" if earlier_block else "")
+            + f"\n\n---\n\nThe person says:\n\n{question}"
         )
         answer = None
         if on_paragraph is not None and self._can_stream():
@@ -528,6 +542,7 @@ class StoicEngine:
                 speaker_id="counsel",
                 on_paragraph=on_paragraph,
                 may_close=True,
+                also_quotable=quotable,
             )
         if answer is None:
             answer = self._generate_verified(
@@ -538,9 +553,14 @@ class StoicEngine:
                 speaker="Stoic counsel",
                 speaker_id="counsel",
                 may_close=True,
+                also_quotable=quotable,
             )
         self._record(
             kind="counsel",
+            # Named now so this turn is findable later. Without it only
+            # challenges would ever be recalled, since only they carry a theme,
+            # and most of what anyone brings arrives as a question.
+            theme=challenges.theme_for(question),
             asked=question,
             reply=answer.text,
             speaker=answer.speaker,

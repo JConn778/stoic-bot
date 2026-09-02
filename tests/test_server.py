@@ -142,7 +142,9 @@ def test_the_daily_challenge_endpoint_streams_a_grounded_challenge(monkeypatch):
 
     monkeypatch.setattr(
         challenges, "for_date",
-        lambda day=None: (challenges.FORMS[0], "attention", "time delay postpone present moment"),
+        lambda day=None, recent=None: (
+            challenges.FORMS[0], "attention", "time delay postpone present moment"
+        ),
     )
     store = build_fixture_store()
     settings = make_settings()

@@ -289,6 +289,22 @@ stoic journal --export        # all of it, as JSON
 stoic journal --forget-all    # asks first
 ```
 
+**It is read back, not just written.** When you bring something it has heard
+about before, what you said then goes into the prompt alongside the passages —
+so a conversation resumed after three weeks is a conversation and not an
+introduction. Matching is by theme rather than by wording: an evening you wrote
+about losing your temper is found when you later ask about anger, though they
+share barely a word.
+
+Two limits on that, both deliberate. Your record is quotable but never citable —
+nothing in it can become the basis of a claim about Stoic teaching, which still
+needs a passage. And it is only raised when it genuinely bears; being told what
+you said last month for no reason is unsettling rather than helpful.
+
+The day's challenge uses it too: it steps over anything you worked through
+recently, so the cycle does not come round to a question you have already
+answered.
+
 It lives at `~/.stoic-bot/journal.sqlite3` — **deliberately outside this
 folder**, because the corpus is a build artefact that `make clean` deletes and
 `make setup` rebuilds in a second, while the journal is the one thing here that

@@ -71,6 +71,9 @@ def make_settings(**overrides) -> Settings:
         # No journal by default. A test must never read or write the real one:
         # it is the only file here that cannot be regenerated.
         journal_path=None,
+        # No microphone either: a test must not depend on whether a speech
+        # model happens to be installed on the machine running it.
+        whisper_model=None,
         provider="anthropic",
         model="claude-opus-5",
         base_url="http://localhost:11434/v1",

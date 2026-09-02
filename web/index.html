@@ -60,6 +60,11 @@
     <textarea id="input" rows="1" placeholder="What are you working through?" required></textarea>
     <!-- Hidden until a voice that speaks on this machine is available; there is
          no fallback to a network voice. -->
+    <!-- Hidden until the server reports a speech model it can actually load. -->
+    <button type="button" class="mic" id="mic" data-state="idle" aria-pressed="false" hidden>
+      <span class="visually-hidden">Speak instead of typing</span>
+      <span aria-hidden="true" class="mic-dot"></span>
+    </button>
     <button type="button" class="speak" id="speak" aria-pressed="false" hidden>
       <span class="visually-hidden">Read answers aloud</span>
       <span aria-hidden="true">Speak</span>

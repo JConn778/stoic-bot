@@ -182,6 +182,173 @@ function hush() {
   if (synth) synth.cancel();
 }
 
+/* ------------------------------------------------------------- listening */
+
+// Speaking to it, rather than typing. The audio goes to this machine's own
+// server and no further: /api/listen runs whisper.cpp locally. The browser's
+// built-in SpeechRecognition would have been far less code and uploads the
+// recording to Apple or Google, which is the one thing this must not do.
+//
+// The decoding happens HERE, not on the server. Chrome records webm/opus and
+// Safari records mp4/aac, and each browser already contains a decoder for the
+// format it just chose - so it converts its own recording to the 16 kHz mono
+// WAV whisper wants, and the Python side needs no ffmpeg and no codec at all.
+
+const WHISPER_RATE = 16000;
+
+let canListen = false;    // set from /api/corpus; no microphone without a model
+let recorder = null;
+let recordedChunks = [];
+
+function writeAscii(view, offset, text) {
+  for (let i = 0; i < text.length; i++) view.setUint8(offset + i, text.charCodeAt(i));
+}
+
+function encodeWav(samples) {
+  const buffer = new ArrayBuffer(44 + samples.length * 2);
+  const view = new DataView(buffer);
+  writeAscii(view, 0, "RIFF");
+  view.setUint32(4, 36 + samples.length * 2, true);
+  writeAscii(view, 8, "WAVE");
+  writeAscii(view, 12, "fmt ");
+  view.setUint32(16, 16, true);   // PCM header length
+  view.setUint16(20, 1, true);    // PCM
+  view.setUint16(22, 1, true);    // mono
+  view.setUint32(24, WHISPER_RATE, true);
+  view.setUint32(28, WHISPER_RATE * 2, true);
+  view.setUint16(32, 2, true);    // block align
+  view.setUint16(34, 16, true);   // bits
+  writeAscii(view, 36, "data");
+  view.setUint32(40, samples.length * 2, true);
+  let at = 44;
+  for (let i = 0; i < samples.length; i++, at += 2) {
+    const clamped = Math.max(-1, Math.min(1, samples[i]));
+    view.setInt16(at, clamped < 0 ? clamped * 0x8000 : clamped * 0x7fff, true);
+  }
+  return new Blob([view], { type: "audio/wav" });
+}
+
+// Straight linear interpolation, used only when OfflineAudioContext refuses to
+// run at 16 kHz - some Safari versions insist on 44100. Whisper is trained on
+// speech recorded far worse than this; the resampling is not the weak link.
+function downsample(channel, from) {
+  const ratio = from / WHISPER_RATE;
+  const out = new Float32Array(Math.floor(channel.length / ratio));
+  for (let i = 0; i < out.length; i++) {
+    const at = i * ratio;
+    const low = Math.floor(at);
+    const high = Math.min(low + 1, channel.length - 1);
+    out[i] = channel[low] + (channel[high] - channel[low]) * (at - low);
+  }
+  return out;
+}
+
+async function toWav(blob) {
+  const bytes = await blob.arrayBuffer();
+  const Ctx = window.AudioContext || window.webkitAudioContext;
+  const ctx = new Ctx();
+  let decoded;
+  try {
+    decoded = await ctx.decodeAudioData(bytes);
+  } finally {
+    ctx.close();
+  }
+  try {
+    const frames = Math.max(1, Math.round(decoded.duration * WHISPER_RATE));
+    const offline = new OfflineAudioContext(1, frames, WHISPER_RATE);
+    const source = offline.createBufferSource();
+    source.buffer = decoded;
+    source.connect(offline.destination);
+    source.start();
+    const rendered = await offline.startRendering();
+    return encodeWav(rendered.getChannelData(0));
+  } catch (error) {
+    return encodeWav(downsample(decoded.getChannelData(0), decoded.sampleRate));
+  }
+}
+
+function setMicState(state) {
+  const button = document.getElementById("mic");
+  if (!button) return;
+  button.hidden = !canListen;
+  button.dataset.state = state;
+  button.setAttribute("aria-pressed", String(state === "recording"));
+  button.title = {
+    idle: "Speak your answer",
+    recording: "Stop and send",
+    working: "Working out what you said",
+  }[state] || "Speak your answer";
+  button.disabled = state === "working";
+}
+
+async function startRecording() {
+  // getUserMedia needs a secure context; 127.0.0.1 counts as one, so this
+  // works under `make serve` without any certificate.
+  let stream;
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+  } catch (error) {
+    setStatus("The microphone was not allowed.");
+    return;
+  }
+  hush();  // Do not record the answer that is still being read aloud.
+  recordedChunks = [];
+  recorder = new MediaRecorder(stream);
+  recorder.ondataavailable = (event) => {
+    if (event.data && event.data.size) recordedChunks.push(event.data);
+  };
+  recorder.onstop = async () => {
+    // Release the microphone as soon as it is no longer wanted; the browser
+    // shows a recording indicator for as long as a track is live.
+    stream.getTracks().forEach((track) => track.stop());
+    await transcribe(new Blob(recordedChunks, { type: recorder.mimeType }));
+  };
+  recorder.start();
+  setMicState("recording");
+  setStatus("Listening…");
+}
+
+async function transcribe(blob) {
+  setMicState("working");
+  setStatus("Working out what you said…");
+  try {
+    const wav = await toWav(blob);
+    const response = await fetch("/api/listen", {
+      method: "POST",
+      headers: { "Content-Type": "audio/wav" },
+      body: wav,
+    });
+    if (!response.ok) {
+      const detail = await response.json().catch(() => ({}));
+      throw new Error(detail.detail || `server returned ${response.status}`);
+    }
+    const heard = await response.json();
+    const said = (heard.text || "").trim();
+    if (!said) {
+      setStatus("Nothing was said, or it was too quiet to make out.");
+      return;
+    }
+    // Shown before it is sent, so a mis-hearing is visible rather than
+    // mysterious - and Stop is there if it got it wrong.
+    input.value = said;
+    setStatus("");
+    form.requestSubmit();
+  } catch (error) {
+    setStatus(`Could not transcribe: ${error.message}`);
+  } finally {
+    setMicState("idle");
+  }
+}
+
+function toggleRecording() {
+  if (recorder && recorder.state === "recording") {
+    recorder.stop();
+    recorder = null;
+    return;
+  }
+  startRecording();
+}
+
 /* ------------------------------------------------------------- rendering */
 
 function renderBody(text, turnId, citations) {
@@ -674,6 +841,8 @@ document.addEventListener("click", (event) => {
   if (cite) openCitation(cite.dataset.turn, cite.dataset.n);
 });
 
+document.getElementById("mic").addEventListener("click", toggleRecording);
+
 document.getElementById("speak").addEventListener("click", () => {
   speechOn = !speechOn;
   if (!speechOn) hush();
@@ -702,6 +871,8 @@ fetch("/api/corpus")
       footer.innerHTML = `<span class="bad">${escapeHtml(info.error)}</span>`;
       return;
     }
+    canListen = Boolean(info.listening);
+    setMicState("idle");
     const works = info.works
       .map((w) => `${escapeHtml(w.title)} (${w.passages})`)
       .join(" · ");

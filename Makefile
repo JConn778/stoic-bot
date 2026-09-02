@@ -1,4 +1,4 @@
-.PHONY: install setup corpus verify stats sample serve check journal doctor doctor-fix ollama test clean
+.PHONY: install setup corpus verify stats sample serve check journal doctor doctor-fix ollama whisper test clean
 
 install:
 	python3 -m pip install -e ".[dev]"
@@ -59,6 +59,13 @@ doctor-fix:
 MODEL ?= llama3.1:8b
 ollama:
 	@bash scripts/use-ollama.sh $(MODEL)
+
+# Fetch a speech model so Stoic-bot can hear you. One download, kept outside
+# this folder. Nothing spoken ever leaves the machine.
+#   make whisper MODEL=small.en   for a better, slower one
+WHISPER ?= base.en
+whisper:
+	@bash scripts/use-whisper.sh $(WHISPER)
 
 test:
 	python3 -m pytest -q

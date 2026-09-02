@@ -1,28 +1,11 @@
 import json
 
-import pytest
 from fastapi.testclient import TestClient
 
 from stoic import server
 from stoic.engine import StoicEngine
 from tests.fixtures import build_fixture_store
-from tests.test_engine import COUNCIL_SCRIPT, FakeClient, make_settings
-
-
-@pytest.fixture
-def client(monkeypatch):
-    store = build_fixture_store()
-    # Routed by speaker, so parallel council generation is deterministic.
-    scripted = {**COUNCIL_SCRIPT, "default": "You handed them your will [[discourses:1.1/1]]."}
-    settings = make_settings()
-    engine = StoicEngine(store, settings, client=FakeClient(scripted))
-    monkeypatch.setattr(server, "_store", store)
-    monkeypatch.setattr(server, "_engine", engine)
-    # Pin the settings the endpoint reports, so the test does not depend on
-    # whatever provider the ambient environment happens to resolve to.
-    monkeypatch.setattr(server, "_settings", settings)
-    monkeypatch.setattr(server, "_startup_error", None)
-    return TestClient(server.app)
+from tests.test_engine import FakeClient, make_settings
 
 
 def sse_events(response) -> list[dict]:

@@ -8,7 +8,7 @@ import threading
 from typing import Optional
 
 try:
-    from fastapi import FastAPI, HTTPException
+    from fastapi import FastAPI, HTTPException, Request
     from fastapi.responses import FileResponse, StreamingResponse
     from fastapi.staticfiles import StaticFiles
     from pydantic import BaseModel, Field
@@ -32,7 +32,7 @@ except ModuleNotFoundError as exc:  # pragma: no cover - a setup path, not logic
         "To undo it entirely: deactivate, then  rm -rf .venv\n"
     )
 
-from stoic import catalog, challenges
+from stoic import catalog, challenges, listen
 from stoic.config import REPO_ROOT, load_settings
 from stoic.corpus import CorpusStore, CorpusUnavailable
 from stoic.engine import Answer, StoicEngine, Turn
@@ -45,10 +45,18 @@ _settings = load_settings()
 _store: CorpusStore | None = None
 _engine: StoicEngine | None = None
 _startup_error: str | None = None
+# Loaded once. None whenever speech cannot be transcribed here - no library, no
+# model on disk, or a model that would not load - and then no microphone is
+# offered rather than one that fails when pressed.
+_transcriber = None
+# whisper.cpp holds one state per model; concurrent transcribes on the same
+# handle are not safe. Requests are short and rare, so a lock is enough.
+_ears = threading.Lock()
 
 
 def _boot() -> None:
-    global _store, _engine, _startup_error
+    global _store, _engine, _startup_error, _transcriber
+    _transcriber = listen.open_transcriber(_settings.whisper_model)
     try:
         _store = CorpusStore.open(_settings.corpus_path)
     except CorpusUnavailable as exc:
@@ -126,6 +134,9 @@ def corpus_info() -> dict:
         "total": _store.count(),
         "built_at": _store.get_meta("built_at"),
         "works": works,
+        # So the interface can offer a microphone only when there is something
+        # behind it. Reported, never assumed.
+        "listening": _transcriber is not None,
     }
 
 
@@ -288,6 +299,39 @@ def challenge_reply(request: ChallengeReplyRequest) -> StreamingResponse:
         }
 
     return _single_answer_stream(produce)
+
+
+@app.post("/api/listen")
+async def listen_endpoint(request: Request) -> dict:
+    """Transcribe a spoken turn. Audio in, text out, nothing stored.
+
+    The body is 16 kHz mono 16-bit WAV. The browser does its own decoding and
+    resampling - it already contains a decoder for the format it chose to
+    record in - which is what keeps ffmpeg and every audio codec out of this
+    project entirely.
+    """
+    if _transcriber is None:
+        raise HTTPException(
+            status_code=503,
+            detail=(
+                "No speech model is loaded. Run `make whisper` to fetch one, "
+                "or set STOIC_LISTEN=off to hide the microphone."
+            ),
+        )
+    audio = await request.body()
+    if not audio:
+        raise HTTPException(status_code=400, detail="No audio was sent.")
+    if len(audio) > listen.MAX_SECONDS * listen.SAMPLE_RATE * 2 + 1024:
+        raise HTTPException(status_code=413, detail="That recording is too long.")
+    try:
+        # One at a time: the model holds state across a call.
+        with _ears:
+            heard = _transcriber.hear(audio)
+    except listen.AudioUnusable as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except Exception as exc:  # noqa: BLE001 - surfaced in the UI
+        raise HTTPException(status_code=500, detail=f"Could not transcribe: {exc}") from exc
+    return {"text": heard.text, "seconds": round(heard.seconds, 2)}
 
 
 @app.get("/")

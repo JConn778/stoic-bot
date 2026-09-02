@@ -238,6 +238,43 @@ main.main {
 
 .turn.challenge .speaker { color: var(--accent); }
 
+/* `display: flex` below outranks the browser's own [hidden] rule, which is how
+   a hidden control ends up visible anyway. */
+.mic[hidden] { display: none; }
+
+.mic {
+  flex: 0 0 auto;
+  align-self: flex-end;
+  width: 38px;
+  height: 38px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--control-border);
+  border-radius: 999px;
+  background: var(--panel);
+  cursor: pointer;
+}
+
+.mic:hover { border-color: var(--accent); }
+.mic:disabled { cursor: default; opacity: 0.6; }
+
+.mic-dot {
+  width: 11px;
+  height: 11px;
+  border-radius: 999px;
+  background: var(--ink-faint);
+}
+
+/* Recording is the one state that must be unmistakable, and it is carried by
+   size and a ring as well as by colour. */
+.mic[data-state="recording"] { border-color: var(--rubric, #a3352c); }
+.mic[data-state="recording"] .mic-dot {
+  background: var(--rubric, #a3352c);
+  box-shadow: 0 0 0 4px rgba(163, 53, 44, 0.18);
+}
+.mic[data-state="working"] .mic-dot { background: var(--accent); }
+
 .speak {
   flex: 0 0 auto;
   align-self: flex-end;

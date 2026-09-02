@@ -8,8 +8,12 @@ the tests" when nothing is wrong at all.
 """
 
 import pytest
+from fastapi.testclient import TestClient
 
-from stoic import config
+from stoic import config, server
+from stoic.engine import StoicEngine
+from tests.fixtures import build_fixture_store
+from tests.test_engine import COUNCIL_SCRIPT, FakeClient, make_settings
 
 
 @pytest.fixture(autouse=True)
@@ -21,3 +25,27 @@ def _no_developer_dotenv(monkeypatch):
     that legitimately wants one.
     """
     monkeypatch.setattr(config, "_load_dotenv", lambda: None)
+
+
+@pytest.fixture
+def client(monkeypatch):
+    """The web app, wired to the fixture corpus and a scripted model.
+
+    Here rather than in one test module because more than one of them needs it,
+    and importing a fixture across test files works but reads as an unused
+    import to every linter that looks at it.
+    """
+    store = build_fixture_store()
+    # Routed by speaker, so parallel council generation is deterministic.
+    scripted = {**COUNCIL_SCRIPT, "default": "You handed them your will [[discourses:1.1/1]]."}
+    settings = make_settings()
+    engine = StoicEngine(store, settings, client=FakeClient(scripted))
+    monkeypatch.setattr(server, "_store", store)
+    monkeypatch.setattr(server, "_engine", engine)
+    # Pin the settings the endpoint reports, so the test does not depend on
+    # whatever provider the ambient environment happens to resolve to.
+    monkeypatch.setattr(server, "_settings", settings)
+    monkeypatch.setattr(server, "_startup_error", None)
+    # No microphone unless a test asks for one.
+    monkeypatch.setattr(server, "_transcriber", None)
+    return TestClient(server.app)

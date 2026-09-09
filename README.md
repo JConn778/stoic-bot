@@ -9,6 +9,9 @@ corpus and every quotation is matched against the source text word for word. An
 answer that fails is sent back for correction, and if it fails again you are told
 so rather than shown something unverifiable.
 
+See [CHANGELOG.md](CHANGELOG.md) for what's changed and when — the version is
+also shown in the app itself, in the web footer and `stoic corpus`.
+
 ## Why it works this way
 
 A model asked to "only use real Stoic teachings" will still produce fluent,

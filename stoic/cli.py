@@ -6,7 +6,7 @@ import argparse
 import sys
 import textwrap
 
-from stoic import catalog
+from stoic import __version__, catalog
 from stoic.config import load_settings
 from stoic.corpus import CorpusStore, CorpusUnavailable
 from stoic.engine import Answer, StoicEngine
@@ -228,6 +228,7 @@ def cmd_corpus(args: argparse.Namespace) -> int:
     except CorpusUnavailable as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 1
+    print(f"Stoic-bot {__version__}")
     print(f"{settings.corpus_path}  (built {store.get_meta('built_at') or 'unknown'})\n")
     for work_id, count in sorted(store.stats().items()):
         work = catalog.work(work_id)

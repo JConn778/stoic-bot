@@ -928,7 +928,8 @@ fetch("/api/corpus")
       `Grounded in ${info.total} passages — ${works}. Public-domain translations.` +
       `<br>Answering with <b>${escapeHtml(info.backend || info.model || "unknown model")}</b>. ` +
       `Every citation is checked against the source before you see it — that a passage ` +
-      `says what it is quoted as saying, not that it fits your situation.`;
+      `says what it is quoted as saying, not that it fits your situation.` +
+      (info.version ? `<br>Stoic-bot ${escapeHtml(info.version)}` : "");
   })
   .catch(() => {
     document.getElementById("corpus").innerHTML =

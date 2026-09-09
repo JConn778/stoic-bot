@@ -32,7 +32,7 @@ except ModuleNotFoundError as exc:  # pragma: no cover - a setup path, not logic
         "To undo it entirely: deactivate, then  rm -rf .venv\n"
     )
 
-from stoic import catalog, challenges, listen
+from stoic import __version__, catalog, challenges, listen
 from stoic.config import REPO_ROOT, load_settings
 from stoic.corpus import CorpusStore, CorpusUnavailable
 from stoic.engine import Answer, StoicEngine, Turn
@@ -128,6 +128,7 @@ def corpus_info() -> dict:
     return {
         "ready": _engine is not None,
         "error": _startup_error,
+        "version": __version__,
         "model": _settings.model,
         "provider": _settings.provider,
         "backend": _settings.backend_label,

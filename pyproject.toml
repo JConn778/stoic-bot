@@ -4,7 +4,9 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "stoic-bot"
-version = "0.1.0"
+# Read from stoic/__init__.py rather than repeated here, so the two cannot
+# disagree - see tests/test_version.py.
+dynamic = ["version"]
 description = "A Stoic counsel engine grounded in verifiable, citable primary texts."
 requires-python = ">=3.10"
 # The core runs on a local model and needs no vendor SDK at all.
@@ -23,6 +25,9 @@ stoic = "stoic.cli:main"
 
 [tool.setuptools.packages.find]
 include = ["stoic*"]
+
+[tool.setuptools.dynamic]
+version = {attr = "stoic.__version__"}
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

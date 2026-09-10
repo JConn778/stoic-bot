@@ -536,32 +536,37 @@ main.main {
 
 #send:disabled { opacity: 0.45; cursor: default; }
 
-/* One line, at rest: what the corpus is grounded in and what is answering it,
-   nothing more. The full breakdown - per-work counts, the citation-checking
-   explanation, the version - used to sit here permanently in every session;
-   it is one tap away in the same drawer a citation opens, not gone. */
-.corpus { padding-top: 10px; }
+/* Not even a line of text at rest - a glyph. What the corpus is grounded in,
+   what is answering, and the citation-checking explanation are real
+   information, but none of it is anyone's business until they ask; the full
+   breakdown is one tap away in the same drawer a citation opens. A genuine
+   problem (the corpus failed to load) is the one thing here that still shows
+   without being asked for - see the fetch handler in app.js. */
+.corpus { padding-top: 6px; }
 
 .corpus-summary {
-  display: block;
-  width: 100%;
-  max-width: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  width: 26px;
+  height: 26px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   padding: 0;
   border: 0;
+  border-radius: 999px;
   background: none;
   color: var(--ink-faint);
-  font-family: ui-sans-serif, system-ui, sans-serif;
-  font-size: var(--fs-xs);
-  text-align: left;
+  font-size: 15px;
+  line-height: 1;
   cursor: pointer;
 }
 
-.corpus-summary:hover { color: var(--ink-soft); text-decoration: underline; }
+.corpus-summary:hover { background: var(--accent-soft); color: var(--ink-soft); }
 
-.corpus .bad { color: #b4442c; }
+.corpus .bad {
+  color: #b4442c;
+  font-family: ui-sans-serif, system-ui, sans-serif;
+  font-size: var(--fs-xs);
+}
 
 /* ------------------------------------------------------------------ drawer */
 

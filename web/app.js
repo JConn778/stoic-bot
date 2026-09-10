@@ -984,23 +984,23 @@ if (synth) synth.addEventListener("voiceschanged", refreshVoices);
 fetch("/api/corpus")
   .then((r) => r.json())
   .then((info) => {
-    const line = document.getElementById("corpus-line");
+    const footer = document.getElementById("corpus-summary").parentElement;
     if (info.error) {
-      line.innerHTML = `<span class="bad">${escapeHtml(info.error)}</span>`;
-      document.getElementById("corpus-summary").disabled = true;
+      footer.innerHTML = `<span class="bad">${escapeHtml(info.error)}</span>`;
       return;
     }
     canListen = Boolean(info.listening);
     setMicState("idle");
-    // Kept for the About panel (openAbout()); the line below is deliberately
-    // the only thing shown without asking for it.
+    // Kept for the About panel (openAbout()) - nothing built from this is
+    // shown until the icon above is actually pressed.
     corpusInfo = info;
     const model = info.backend || info.model || "unknown model";
     const version = info.version ? ` · v${info.version}` : "";
-    line.textContent = `${info.total} passages · ${model}${version}`;
+    document.getElementById("corpus-summary").setAttribute(
+      "aria-label", `About this corpus: ${info.total} passages, answering with ${model}${version}`
+    );
   })
   .catch(() => {
-    document.getElementById("corpus-line").innerHTML =
+    document.getElementById("corpus-summary").parentElement.innerHTML =
       '<span class="bad">Could not read the corpus status.</span>';
-    document.getElementById("corpus-summary").disabled = true;
   });

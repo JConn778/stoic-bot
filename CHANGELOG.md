@@ -5,6 +5,15 @@ and is shown in the app itself — the web footer and `stoic corpus` — so "whi
 version am I running" has an answer that does not depend on which folder
 happens to be open.
 
+## [1.2.1] — 2026-09-10
+
+- **The corpus footer is now an icon, not a line.** Feedback on 1.2.0's
+  single-line footer ("2,382 passages · Claude · v1.2.1"): a shorter line of
+  permanent text is still permanent text. It is now a plain "ⓘ" glyph with
+  no visible label at rest; the full breakdown opens in the same drawer as
+  before, and the one thing still shown without being asked for is a genuine
+  problem - the corpus failing to load.
+
 ## [1.2.0] — 2026-09-10
 
 - **A quieter interface.** Reported directly: the app read as generated

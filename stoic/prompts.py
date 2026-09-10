@@ -296,6 +296,33 @@ STREAM_CUT_SHORT = (
     "stopping there rather than guessing."
 )
 
+# For the "in plain English" reading aid offered beside a citation - see
+# stoic/gloss.py for why this is deliberately not held to the citation
+# guarantee the rest of this file is. A single passage, already verified and
+# already shown in full: this only has to reword it, not source it further.
+GLOSS_SYSTEM = """\
+You will be given one passage from a Stoic text, already quoted correctly and \
+cited elsewhere. Restate only what it says, in plain, current English - as if \
+translating it fresh for someone who finds "thou" and inverted clauses harder \
+to follow than the idea underneath them.
+
+Rules:
+- Say only what the passage itself says. Add nothing it does not contain: no \
+advice, no modern example, no "what this means for you". What it means for \
+the reader is theirs to work out, not yours to hand them.
+- If a word is genuinely archaic or a term of art (e.g. "entelechy", "the \
+governing principle"), you may gloss the word itself - not draw a lesson \
+from it.
+- One to three sentences. If the passage is already plain, say so in one \
+sentence rather than padding it.
+- Do not quote the passage back verbatim; restate it in different words."""
+
+GLOSS_REPAIR = (
+    "That drifted from restating the passage into interpreting it for the "
+    "reader - advice, a modern example, or a stated lesson. Try again: say "
+    "only what the passage itself says, in different words, and stop there."
+)
+
 VERIFICATION_FAILED_MESSAGE = (
     "I drafted an answer twice and it failed my own citation check both times — "
     "the claims weren't traceable to specific passages. Rather than show you "

@@ -5,6 +5,17 @@ and is shown in the app itself — the web footer and `stoic corpus` — so "whi
 version am I running" has an answer that does not depend on which folder
 happens to be open.
 
+## [1.1.0] — 2026-09-10
+
+- **"In plain English."** Opening a citation now offers a plain-language
+  restatement of that passage alongside the original 1634/1877/1889
+  translation, for getting past "thou" and inverted clauses to the idea
+  underneath. It is a reading aid, not a second citation: it restates what the
+  passage says and stops there — never what it means for you, which stays
+  yours to work out. A restatement that drifts into advice or a modern
+  example is withheld rather than shown, the same posture the rest of this
+  app takes toward anything it cannot stand behind.
+
 ## [1.0.0] — 2026-09-09
 
 First version ever assigned. The number had sat at `0.1.0`, unread and

@@ -15,6 +15,7 @@ from stoic import challenges, citations, prompts, retrieval, streaming
 from stoic.citations import ValidationResult
 from stoic.config import Settings
 from stoic.corpus import CorpusStore, Passage
+from stoic.gloss import is_interpretive
 from stoic.journal import Journal
 from stoic.personas import all_personas
 from stoic.providers import Provider, ProviderError, build_provider
@@ -318,6 +319,46 @@ class StoicEngine:
             closed=closed,
             notes=[v.detail for v in (failure.violations if failure else [])],
         )
+
+    # ----------------------------------------------------------------- gloss
+
+    def gloss(self, passage_id: str) -> str | None:
+        """A plain-English restatement of one passage - a reading aid, not a
+        new claim needing its own citation.
+
+        The passage beside it is already the verified thing; this only has to
+        reword it, not source it further, which is why it does not go through
+        `_generate_verified`. What it is guarded against is drift the other
+        way - restating turning into interpreting - via `gloss.is_interpretive`.
+        See that module for why faithfulness itself is not mechanically
+        checked here the way a quotation is.
+
+        None on any failure: no such passage, the backend is unreachable, or
+        every attempt drifted into interpretation. A reading aid that cannot
+        be produced is simply not offered, the same posture the journal and
+        the microphone take toward their own failure modes.
+        """
+        found = self.store.get_many([passage_id])
+        if not found:
+            return None
+        passage = found[0]
+
+        messages = [
+            {"role": "user", "content": f"PASSAGE ({passage.reference}):\n\n{passage.text}"}
+        ]
+        attempts = max(0, self.settings.repair_attempts)
+        for attempt in range(attempts + 1):
+            try:
+                raw = self._complete(prompts.GLOSS_SYSTEM, messages, effort="low")
+            except ProviderError:
+                return None
+            text = raw.strip()
+            if text and not is_interpretive(text):
+                return text
+            if attempt < attempts:
+                messages.append({"role": "assistant", "content": raw})
+                messages.append({"role": "user", "content": prompts.GLOSS_REPAIR})
+        return None
 
     # ------------------------------------------------------------ challenges
 

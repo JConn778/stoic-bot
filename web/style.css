@@ -573,6 +573,20 @@ dialog.drawer::backdrop { background: rgba(0, 0, 0, 0.32); }
   color: var(--ink-faint);
 }
 
+/* A reading aid, not the source - set apart from the blockquote above it
+   rather than styled to look like more quoted text. */
+.drawer .gloss {
+  margin: -4px 0 18px;
+  padding: 10px 12px;
+  border-radius: 6px;
+  background: var(--panel);
+  font-family: ui-sans-serif, system-ui, sans-serif;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--ink-soft);
+}
+.drawer .gloss b { font-weight: 600; }
+
 @media (max-width: 620px) {
   .masthead { align-items: flex-start; }
   .turn.user { max-width: 100%; }

@@ -160,6 +160,18 @@ def passage_context(passage_id: str) -> dict:
     }
 
 
+@app.get("/api/gloss/{passage_id:path}")
+def passage_gloss(passage_id: str) -> dict:
+    """A plain-English restatement of one passage. Best-effort, like the
+    journal and the microphone: a model call that can fail in several
+    ordinary ways (no engine, no backend, every attempt drifted into
+    interpretation), and none of them is an error the reader needs to see -
+    `gloss: null` just means the reading aid is not offered this time."""
+    if _engine is None:
+        return {"gloss": None}
+    return {"gloss": _engine.gloss(passage_id)}
+
+
 @app.post("/api/ask")
 def ask(request: AskRequest) -> StreamingResponse:
     if _engine is None:

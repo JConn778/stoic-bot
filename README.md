@@ -414,7 +414,15 @@ citation format, persona restrictions and verification all follow from that.
 - **The translations are old.** Casaubon (1634) and Long (1877) are faithful but
   dated, and
   occasionally a rendering reflects its own century. The link on every citation is
-  there so you can judge for yourself.
+  there so you can judge for yourself. Opening a citation also offers **In plain
+  English** — the same passage restated in current language, so "thou" and
+  inverted clauses aren't standing between you and the idea. It is a reading
+  aid, not a second citation: it restates what the passage says and stops
+  there, never what it means for you or your situation — that reading is yours
+  to do, same as with the passage itself. It can fail to appear (a slow or
+  unreachable backend, or a draft that drifted from restating into advising and
+  was withheld rather than shown) without anything else in the app being
+  affected.
 - **A verified citation is not an endorsement.** The tool guarantees the passage
   says what it is quoted as saying. Whether the passage is being applied well to
   your situation is your call.

@@ -14,6 +14,73 @@ const startersBlock = document.getElementById("starters");
 // breakdown is built from the same payload, on demand, in openAbout() below.
 let corpusInfo = null;
 
+/* --------------------------------------------------------- conversation storage */
+
+// One conversation, kept across a reload - not a history you can browse, just
+// the thing you were in the middle of. "+" (see events below) is what starts
+// a genuinely new one; there is no account behind any of this, so nothing here
+// is shared between devices or people.
+const CONVO_KEY = "stoic-conversation";
+
+function persistConversation() {
+  try {
+    localStorage.setItem(CONVO_KEY, JSON.stringify({
+      html: thread.innerHTML,
+      history,
+      citations: Array.from(citationsByTurn.entries()),
+      turnCounter,
+      challenge,
+      closed,
+    }));
+  } catch (error) {
+    // Private browsing, a full quota, or storage disabled outright. Not a
+    // reason to fail the turn that got shown either way - it just will not
+    // survive a reload.
+  }
+}
+
+function clearPersistedConversation() {
+  try {
+    localStorage.removeItem(CONVO_KEY);
+  } catch (error) {
+    // As above.
+  }
+}
+
+// True if a saved conversation was actually restored, so startup knows
+// whether to leave the default opening and starters in place.
+function restoreConversation() {
+  let saved;
+  try {
+    const raw = localStorage.getItem(CONVO_KEY);
+    if (!raw) return false;
+    saved = JSON.parse(raw);
+  } catch (error) {
+    return false;
+  }
+  if (!saved || !saved.turnCounter) return false;
+
+  thread.innerHTML = saved.html;
+  history = saved.history || [];
+  citationsByTurn.clear();
+  for (const [turnId, citations] of saved.citations || []) {
+    citationsByTurn.set(Number(turnId), citations);
+  }
+  turnCounter = saved.turnCounter;
+  challenge = saved.challenge || null;
+  closed = Boolean(saved.closed);
+  startersBlock.hidden = true;
+
+  if (closed) {
+    input.disabled = true;
+    sendButton.disabled = true;
+    input.placeholder = "This conversation has ended";
+  } else if (challenge) {
+    input.placeholder = "Your answer";
+  }
+  return true;
+}
+
 let history = [];
 let busy = false;
 let closed = false;
@@ -396,6 +463,7 @@ function addUserTurn(text) {
   el.innerHTML = `<p>${escapeHtml(text)}</p>`;
   thread.appendChild(el);
   scrollToEnd();
+  persistConversation();
 }
 
 function sourceLines(turnId, citations) {
@@ -444,6 +512,7 @@ function addAnswer(payload, kind) {
 
   say(payload);
   if (payload.closed) closeConversation();
+  persistConversation();
   return citations.length;
 }
 
@@ -473,6 +542,7 @@ function extendStreamingTurn(turn, payload) {
 function closeStreamingTurn(turn, payload) {
   turn.el.classList.remove("streaming");
   if (payload.closed) closeConversation();
+  persistConversation();
 }
 
 // Errors keep the question, so a failure never costs the user their typing.
@@ -538,6 +608,7 @@ function closeConversation() {
   // Move focus to the only remaining action, so the state is discoverable
   // without sight and the disabled composer is never a dead end.
   document.getElementById("restart").focus();
+  persistConversation();
 }
 
 function startOver() {
@@ -555,6 +626,7 @@ function startOver() {
   input.placeholder = "What are you working through?";
   startersBlock.hidden = false;
   setStatus("");
+  clearPersistedConversation();
   input.focus();
 }
 
@@ -574,6 +646,7 @@ function openAbout() {
   drawerBody.innerHTML =
     `<h2 id="drawer-title">About this corpus</h2>` +
     `<div class="about-lines">` +
+    `<p>Every claim traced to a passage you can open.</p>` +
     `<p>Grounded in ${corpusInfo.total} passages — ${works}. Public-domain translations.</p>` +
     `<p>Answering with <b>${escapeHtml(corpusInfo.backend || corpusInfo.model || "unknown model")}</b>. ` +
     `Every citation is checked against the source before you see it — that a passage says ` +
@@ -927,7 +1000,7 @@ document.addEventListener("click", (event) => {
     hush();
     return;
   }
-  if (event.target.closest(".restart")) {
+  if (event.target.closest(".restart") || event.target.closest("#new-chat")) {
     startOver();
     return;
   }
@@ -977,6 +1050,7 @@ document.getElementById("drawer-close").addEventListener("click", () => drawer.c
 /* --------------------------------------------------------------- startup */
 
 renderStarters();
+restoreConversation();
 
 refreshVoices();
 if (synth) synth.addEventListener("voiceschanged", refreshVoices);

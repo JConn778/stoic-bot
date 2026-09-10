@@ -5,6 +5,28 @@ and is shown in the app itself — the web footer and `stoic corpus` — so "whi
 version am I running" has an answer that does not depend on which folder
 happens to be open.
 
+## [1.3.0] — 2026-09-10
+
+- **A designed header, and a conversation that survives a reload.** Built
+  against a layout supplied directly: a wordmark in place of the plain
+  heading, a new-conversation control, and a personal avatar, replacing the
+  text masthead.
+  - The wordmark is now an image (`web/logo.png`), inverted automatically in
+    dark mode rather than shipped as two assets.
+  - A `+` in the top-left corner starts a new conversation from anywhere,
+    not only once one has ended - it does what the existing restart button
+    already did, just always available rather than gated behind a closed
+    conversation.
+  - The current conversation is now kept in the browser's own storage and
+    restored on reload - not a history of past conversations, just the one
+    you were in the middle of. There is still no account behind any of
+    this: one person, one device, nothing sent anywhere. `+` clears it and
+    starts clean.
+  - The tagline that used to sit permanently under the old heading
+    ("Every claim traced to a passage you can open.") moved into the About
+    panel rather than being dropped - it is still the first thing said
+    there.
+
 ## [1.2.1] — 2026-09-10
 
 - **The corpus footer is now an icon, not a line.** Feedback on 1.2.0's

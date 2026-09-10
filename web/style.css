@@ -115,26 +115,55 @@ body {
 
 .masthead {
   display: flex;
-  flex-wrap: wrap;
-  gap: 16px;
-  align-items: flex-end;
-  justify-content: space-between;
-  padding: 24px 0 16px;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px 0;
   border-bottom: 1px solid var(--rule);
 }
 
-.brand h1 {
-  margin: 0;
-  font-size: var(--fs-xl);
-  letter-spacing: -0.015em;
-  font-weight: 600;
+/* New chat, wordmark, avatar - a fixed three-up row so the wordmark stays
+   centered regardless of how wide the button or the photo end up being,
+   rather than pinned to one edge. */
+.masthead-top {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 12px;
 }
 
-.tagline {
-  margin: 4px 0 0;
-  color: var(--ink-faint);
-  font-size: var(--fs-xs);
-  font-family: ui-sans-serif, system-ui, sans-serif;
+.new-chat {
+  justify-self: start;
+  width: 34px;
+  height: 34px;
+  border-radius: 999px;
+  font-size: 21px;
+  font-weight: 400;
+  line-height: 1;
+}
+
+.wordmark {
+  justify-self: center;
+  margin: 0;
+  height: 22px;
+  line-height: 0;
+}
+
+.wordmark img { display: block; height: 100%; width: auto; }
+
+@media (prefers-color-scheme: dark) {
+  .wordmark img { filter: invert(1); }
+}
+
+/* Decorative only - see openAbout() in app.js for the one place account-like
+   information (what this is answering with) actually lives. There is no
+   account behind this photo; it is a personal touch, not a control. */
+.avatar {
+  justify-self: end;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  object-fit: cover;
+  display: block;
 }
 
 .modes {

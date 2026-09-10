@@ -118,6 +118,43 @@ def retrieve(
     )
 
 
+def merge(*retrievals: Retrieval, limit: int) -> Retrieval:
+    """Combine several retrievals into the passages any of them found.
+
+    For judging a challenge reply against "the ground the challenge was built
+    on": that ground is the theme's own retrieval, computed with the same
+    query `daily_challenge` used, completely unrelated to whatever the
+    person's answer happens to share vocabulary with. Mixing their words into
+    a single query to retrieve the reply's passages can - and in testing,
+    routinely does - return a different top passage than the theme alone
+    would, because a long personal answer widens the lexicon match. If the
+    model then does what the challenge itself invited it to do and refers back
+    to a passage it was just shown, and that passage did not survive into this
+    turn's differently-retrieved set, `citations.validate` rejects it as
+    "uncontexted" - real, but not given this turn - which is backwards: it was
+    given, one turn ago, for the exact purpose of being built on.
+
+    So the reply is retrieved twice - once on the theme alone, once with the
+    person's words folded in - and both are merged here rather than choosing
+    between them. `limit` should leave room for both in the ordinary case
+    (each retrieval already capped at its own limit) rather than being set
+    tight enough to force a choice.
+    """
+    merged: dict[str, SearchHit] = {}
+    for found in retrievals:
+        for hit in found.hits:
+            existing = merged.get(hit.passage.id)
+            if existing is None or hit.score > existing.score:
+                merged[hit.passage.id] = hit
+    ranked = sorted(merged.values(), key=lambda h: h.score, reverse=True)
+    return Retrieval(
+        hits=diversify(ranked, limit),
+        terms=sorted({term for found in retrievals for term in found.terms}),
+        concept_matched=any(found.concept_matched for found in retrievals),
+        top_score=max((found.top_score for found in retrievals), default=0.0),
+    )
+
+
 def format_sources_block(hits: Sequence[SearchHit]) -> str:
     """Render retrieved passages for the model's context.
 

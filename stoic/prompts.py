@@ -331,6 +331,27 @@ VERIFICATION_FAILED_MESSAGE = (
     "support."
 )
 
+# Said instead of the message above when a reply to a challenge fails checking
+# twice - not when a question does. "Narrow the question" is advice for
+# someone who asked something open-ended; a person who has just answered a
+# challenge did not ask anything, and reads that line as their answer having
+# failed, which is exactly backwards. It is this reply that could not be
+# written grounded, not their answer.
+CHALLENGE_REPLY_VERIFICATION_FAILED = (
+    "I tried twice to write something back to what you said, grounded in a "
+    "specific passage, and couldn't manage it. That is my reply failing, not "
+    "your answer — it stands as you gave it. Nothing further needed from you."
+)
+
+# Said instead of the generic message when posing the day's challenge, or
+# answering a question about what it means, fails checking. Same reasoning:
+# there is no question of the user's to narrow in either case.
+CHALLENGE_VERIFICATION_FAILED = (
+    "I tried twice to put this into words grounded in a specific passage, and "
+    "couldn't. Try again in a moment, or bring a question instead and I'll "
+    "work from whatever the texts support."
+)
+
 
 CHALLENGE_SYSTEM = f"""\
 You are putting a question to someone who came without a situation of their own.

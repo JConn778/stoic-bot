@@ -560,13 +560,22 @@ async function openCitation(turnId, n) {
     `${escapeHtml(citation.translator)}, ${citation.translation_year} · public domain</div>` +
     `<p class="drawer-note" id="drawer-note">Loading the surrounding section…</p>` +
     `<blockquote class="quoted">${escapeHtml(citation.text)}</blockquote>` +
-    `<p><a href="${encodeURI(citation.source_url)}" target="_blank" rel="noopener">` +
+    `<p class="drawer-source"><a href="${encodeURI(citation.source_url)}" target="_blank" rel="noopener">` +
     `Open the source text &#8599;</a></p>`;
 
   // showModal() gives focus containment, an inert background, Escape-to-close
   // and focus restoration without scripting any of them.
   drawer.showModal();
 
+  // Two independent enhancements over the quote already shown above: the
+  // fuller surrounding section, and a plain-English reading aid. Neither
+  // blocks the other, and neither blocks the drawer opening with the
+  // already-verified quote.
+  loadContext(citation);
+  loadGloss(citation);
+}
+
+async function loadContext(citation) {
   const note = () => document.getElementById("drawer-note");
   try {
     const response = await fetch(`/api/context/${encodeURIComponent(citation.id)}`);
@@ -591,6 +600,29 @@ async function openCitation(turnId, n) {
       note().textContent =
         "The surrounding section could not be loaded. The cited passage is shown in full below.";
     }
+  }
+}
+
+async function loadGloss(citation) {
+  // Best-effort and silent on failure: this is a reading aid on top of an
+  // already-verified quote, not a claim with a guarantee behind it. No gloss
+  // is not an error - the model may be slow, unreachable, or every attempt
+  // may have drifted into interpretation, and none of that is the reader's
+  // problem to see.
+  try {
+    const response = await fetch(`/api/gloss/${encodeURIComponent(citation.id)}`);
+    if (!response.ok) return;
+    const { gloss } = await response.json();
+    if (!gloss) return;
+    const source = drawerBody.querySelector(".drawer-source");
+    if (source) {
+      source.insertAdjacentHTML(
+        "beforebegin",
+        `<p class="gloss"><b>In plain English</b> — ${escapeHtml(gloss)}</p>`
+      );
+    }
+  } catch (_) {
+    // Silent, per the note above.
   }
 }
 

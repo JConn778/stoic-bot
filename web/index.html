@@ -48,11 +48,15 @@
        every source line aloud on each update. -->
   <div class="status-region" id="status-region" role="status" aria-live="polite"></div>
 
-  <div class="starters" id="starters" role="group" aria-label="Ways to begin">
+  <div class="starters" id="starters">
+    <!-- Its own row, not one more chip in the rail below: a challenge is
+         posed by the room and pressed for a real answer, which is a
+         different kind of thing from a suggested question to ask. -->
     <button type="button" class="challenge-start" id="challenge-start">
-      Today&#8217;s challenge
+      <span class="challenge-start-label">Today&#8217;s challenge</span>
+      <span class="challenge-start-hint">The Stoics ask you something</span>
     </button>
-    <div class="starter-rail" id="starter-rail"></div>
+    <div class="starter-rail" id="starter-rail" role="group" aria-label="Ways to begin"></div>
   </div>
 
   <form id="composer" class="composer">

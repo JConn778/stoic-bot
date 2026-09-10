@@ -15,6 +15,7 @@ from stoic import challenges, citations, prompts, retrieval, streaming
 from stoic.citations import ValidationResult
 from stoic.config import Settings
 from stoic.corpus import CorpusStore, Passage
+from stoic.gloss import is_interpretive
 from stoic.journal import Journal
 from stoic.personas import all_personas
 from stoic.providers import Provider, ProviderError, build_provider
@@ -143,6 +144,7 @@ class StoicEngine:
         may_close: bool = False,
         require_citations: bool = True,
         also_quotable: Sequence[str] = (),
+        withheld_message: str | None = None,
     ) -> Answer:
         """Generate, verify against the corpus, and repair once if needed.
 
@@ -208,7 +210,7 @@ class StoicEngine:
         return Answer(
             speaker=speaker,
             speaker_id=speaker_id,
-            text=prompts.VERIFICATION_FAILED_MESSAGE,
+            text=withheld_message or prompts.VERIFICATION_FAILED_MESSAGE,
             citations=[],
             grounded=False,
             withheld_reason="verification",
@@ -319,6 +321,46 @@ class StoicEngine:
             notes=[v.detail for v in (failure.violations if failure else [])],
         )
 
+    # ----------------------------------------------------------------- gloss
+
+    def gloss(self, passage_id: str) -> str | None:
+        """A plain-English restatement of one passage - a reading aid, not a
+        new claim needing its own citation.
+
+        The passage beside it is already the verified thing; this only has to
+        reword it, not source it further, which is why it does not go through
+        `_generate_verified`. What it is guarded against is drift the other
+        way - restating turning into interpreting - via `gloss.is_interpretive`.
+        See that module for why faithfulness itself is not mechanically
+        checked here the way a quotation is.
+
+        None on any failure: no such passage, the backend is unreachable, or
+        every attempt drifted into interpretation. A reading aid that cannot
+        be produced is simply not offered, the same posture the journal and
+        the microphone take toward their own failure modes.
+        """
+        found = self.store.get_many([passage_id])
+        if not found:
+            return None
+        passage = found[0]
+
+        messages = [
+            {"role": "user", "content": f"PASSAGE ({passage.reference}):\n\n{passage.text}"}
+        ]
+        attempts = max(0, self.settings.repair_attempts)
+        for attempt in range(attempts + 1):
+            try:
+                raw = self._complete(prompts.GLOSS_SYSTEM, messages, effort="low")
+            except ProviderError:
+                return None
+            text = raw.strip()
+            if text and not is_interpretive(text):
+                return text
+            if attempt < attempts:
+                messages.append({"role": "assistant", "content": raw})
+                messages.append({"role": "user", "content": prompts.GLOSS_REPAIR})
+        return None
+
     # ------------------------------------------------------------ challenges
 
     def daily_challenge(self, day=None) -> Answer:
@@ -359,6 +401,7 @@ class StoicEngine:
             allowed=found.passages,
             speaker="Today's challenge",
             speaker_id="challenge",
+            withheld_message=prompts.CHALLENGE_VERIFICATION_FAILED,
         )
         answer.notes.append(f"form={form.id} theme={theme}")
         return answer
@@ -413,6 +456,7 @@ class StoicEngine:
                 speaker="Today's challenge",
                 speaker_id="challenge",
                 require_citations=False,
+                withheld_message=prompts.CHALLENGE_VERIFICATION_FAILED,
             )
             # Not a press: the challenge is still unanswered and still open.
             return answer, False
@@ -434,14 +478,28 @@ class StoicEngine:
         # Judge the reply against the ground the challenge was built on. The
         # raw text of a challenge and its answer shares little vocabulary with
         # a 17th-century translation, so retrieving on that alone returns
-        # nothing and leaves the model with no passages it is allowed to cite.
+        # nothing and leaves the model with no passages it is allowed to cite -
+        # hence folding the person's own words into the query below. But that
+        # can shift retrieval onto a different top passage than the theme
+        # alone would (confirmed: it does, for most themes, once a real reply
+        # is mixed in), and if the model then refers back to what the
+        # challenge itself just showed it, a passage that was genuinely given
+        # one turn ago gets rejected as not given this turn. So both
+        # retrievals are kept and merged, not just the diluted one - see
+        # retrieval.merge.
         theme_query = challenges.query_for_theme(theme or "") if theme else None
         if theme_query is None:
             _, day_theme, theme_query = challenges.for_date()
-        found = retrieval.retrieve(
+        on_theme = retrieval.retrieve(
+            self.store, theme_query, limit=self.settings.passages_per_query
+        )
+        on_reply = retrieval.retrieve(
             self.store,
             f"{theme_query} {reply}",
             limit=self.settings.passages_per_query,
+        )
+        found = retrieval.merge(
+            on_theme, on_reply, limit=2 * self.settings.passages_per_query
         )
         user_content = (
             prompts.sources_block(
@@ -463,6 +521,7 @@ class StoicEngine:
             allowed=found.passages,
             speaker="Today's challenge",
             speaker_id="challenge",
+            withheld_message=prompts.CHALLENGE_REPLY_VERIFICATION_FAILED,
         )
         # The cap is enforced here, not left to the model's discretion.
         pressed = press_count < challenges.MAX_PRESSES and answer.text.rstrip().endswith("?")

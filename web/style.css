@@ -178,7 +178,7 @@ main.main {
   bottom: 74px;
   background: var(--bg);
   display: flex;
-  align-items: center;
+  flex-direction: column;
   gap: 8px;
   padding: 6px 0 2px;
 }
@@ -212,21 +212,32 @@ main.main {
 
 .starter:hover { border-color: var(--accent); color: var(--ink); }
 
+/* Its own row, full width, taller: a suggested question is something you ask;
+   a challenge is something the room poses to you and presses you on. Reading
+   as one more pill in the rail below said otherwise, so it no longer sits
+   there. */
 .challenge-start {
-  flex: 0 0 auto;
-  padding: 8px 15px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1px;
+  width: 100%;
+  padding: 9px 15px;
   border: 1px solid var(--accent);
-  border-radius: 999px;
+  border-radius: 12px;
   background: var(--accent-soft);
   color: var(--ink);
   font-family: ui-sans-serif, system-ui, sans-serif;
-  font-size: 13.5px;
-  font-weight: 600;
+  text-align: left;
   cursor: pointer;
-  white-space: nowrap;
 }
 
-.challenge-start:hover { background: var(--accent); color: var(--on-accent); }
+.challenge-start-label { font-size: 13.5px; font-weight: 600; }
+.challenge-start-hint { font-size: 12px; font-weight: 400; color: var(--ink-faint); }
+
+.challenge-start:hover { background: var(--accent); }
+.challenge-start:hover .challenge-start-label,
+.challenge-start:hover .challenge-start-hint { color: var(--on-accent); }
 .challenge-start[disabled] { opacity: 0.5; cursor: default; }
 
 /* A challenge is the Stoics speaking first, so it is set apart from the
@@ -572,6 +583,20 @@ dialog.drawer::backdrop { background: rgba(0, 0, 0, 0.32); }
   font-size: 12.5px;
   color: var(--ink-faint);
 }
+
+/* A reading aid, not the source - set apart from the blockquote above it
+   rather than styled to look like more quoted text. */
+.drawer .gloss {
+  margin: -4px 0 18px;
+  padding: 10px 12px;
+  border-radius: 6px;
+  background: var(--panel);
+  font-family: ui-sans-serif, system-ui, sans-serif;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--ink-soft);
+}
+.drawer .gloss b { font-weight: 600; }
 
 @media (max-width: 620px) {
   .masthead { align-items: flex-start; }

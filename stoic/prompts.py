@@ -296,12 +296,60 @@ STREAM_CUT_SHORT = (
     "stopping there rather than guessing."
 )
 
+# For the "in plain English" reading aid offered beside a citation - see
+# stoic/gloss.py for why this is deliberately not held to the citation
+# guarantee the rest of this file is. A single passage, already verified and
+# already shown in full: this only has to reword it, not source it further.
+GLOSS_SYSTEM = """\
+You will be given one passage from a Stoic text, already quoted correctly and \
+cited elsewhere. Restate only what it says, in plain, current English - as if \
+translating it fresh for someone who finds "thou" and inverted clauses harder \
+to follow than the idea underneath them.
+
+Rules:
+- Say only what the passage itself says. Add nothing it does not contain: no \
+advice, no modern example, no "what this means for you". What it means for \
+the reader is theirs to work out, not yours to hand them.
+- If a word is genuinely archaic or a term of art (e.g. "entelechy", "the \
+governing principle"), you may gloss the word itself - not draw a lesson \
+from it.
+- One to three sentences. If the passage is already plain, say so in one \
+sentence rather than padding it.
+- Do not quote the passage back verbatim; restate it in different words."""
+
+GLOSS_REPAIR = (
+    "That drifted from restating the passage into interpreting it for the "
+    "reader - advice, a modern example, or a stated lesson. Try again: say "
+    "only what the passage itself says, in different words, and stop there."
+)
+
 VERIFICATION_FAILED_MESSAGE = (
     "I drafted an answer twice and it failed my own citation check both times — "
     "the claims weren't traceable to specific passages. Rather than show you "
     "something I can't stand behind, I'm stopping here.\n\n"
     "Try narrowing the question, and I'll work from whatever the texts actually "
     "support."
+)
+
+# Said instead of the message above when a reply to a challenge fails checking
+# twice - not when a question does. "Narrow the question" is advice for
+# someone who asked something open-ended; a person who has just answered a
+# challenge did not ask anything, and reads that line as their answer having
+# failed, which is exactly backwards. It is this reply that could not be
+# written grounded, not their answer.
+CHALLENGE_REPLY_VERIFICATION_FAILED = (
+    "I tried twice to write something back to what you said, grounded in a "
+    "specific passage, and couldn't manage it. That is my reply failing, not "
+    "your answer — it stands as you gave it. Nothing further needed from you."
+)
+
+# Said instead of the generic message when posing the day's challenge, or
+# answering a question about what it means, fails checking. Same reasoning:
+# there is no question of the user's to narrow in either case.
+CHALLENGE_VERIFICATION_FAILED = (
+    "I tried twice to put this into words grounded in a specific passage, and "
+    "couldn't. Try again in a moment, or bring a question instead and I'll "
+    "work from whatever the texts support."
 )
 
 

@@ -5,6 +5,41 @@ and is shown in the app itself — the web footer and `stoic corpus` — so "whi
 version am I running" has an answer that does not depend on which folder
 happens to be open.
 
+## [1.1.1] — 2026-09-10
+
+- **Fixed: a challenge reply could fail citation checking even when grounded.**
+  Reported from real use: answering the day's challenge with a long, specific
+  answer sometimes came back with a generic "I drafted an answer twice and it
+  failed my own citation check both times... Try narrowing the question."
+  Two things were wrong. First, the reply's retrieval folded the person's own
+  words into the search query to find anything relevant to say back — but
+  that can rank a different passage to the top than the challenge itself was
+  grounded in, so a citation to the passage just shown a turn ago was
+  rejected as not given this turn. Retrieval for a reply now keeps both the
+  challenge's own grounding and whatever the reply itself surfaces, instead
+  of letting one silently replace the other. Second, that generic message
+  was wrong for this context regardless: it tells the person to narrow their
+  *question*, but they answered a challenge, not asked one, and the wording
+  read as though their own answer had failed. Posing a challenge and replying
+  to an answer now each get their own message, and the reply-failure message
+  is explicit that it is the reply that failed, not the answer, which stands
+  as given.
+- **Today's challenge is now its own row**, not one more chip in the
+  starter-prompt rail. A challenge is posed by the room and presses for a
+  real answer — a different kind of thing from a suggested question to ask —
+  so it now reads that way: full width, its own border, a two-line label.
+
+## [1.1.0] — 2026-09-10
+
+- **"In plain English."** Opening a citation now offers a plain-language
+  restatement of that passage alongside the original 1634/1877/1889
+  translation, for getting past "thou" and inverted clauses to the idea
+  underneath. It is a reading aid, not a second citation: it restates what the
+  passage says and stops there — never what it means for you, which stays
+  yours to work out. A restatement that drifts into advice or a modern
+  example is withheld rather than shown, the same posture the rest of this
+  app takes toward anything it cannot stand behind.
+
 ## [1.0.0] — 2026-09-09
 
 First version ever assigned. The number had sat at `0.1.0`, unread and

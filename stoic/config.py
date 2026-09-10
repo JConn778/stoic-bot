@@ -77,6 +77,12 @@ class Settings:
     # gains nothing from parallelism and may thrash, so it speaks in turn.
     max_parallel_voices: int
 
+    # Set only when this is reachable by more than just the person at the
+    # keyboard - a LAN, or the open internet. None (the default) means what
+    # it always used to: anyone who can reach the port is trusted, because
+    # only one person ever could.
+    password: str | None = None
+
     @property
     def is_local(self) -> bool:
         return self.provider == LOCAL
@@ -181,6 +187,7 @@ def load_settings() -> Settings:
         request_timeout=_int_env("STOIC_TIMEOUT", 300 if local else 120),
         host=os.environ.get("STOIC_HOST", "127.0.0.1"),
         port=_int_env("STOIC_PORT", 8000),
+        password=(os.environ.get("STOIC_PASSWORD") or "").strip() or None,
         passages_per_query=_int_env("STOIC_PASSAGES", 14 if not local else 8),
         council_passages_per_voice=_int_env("STOIC_COUNCIL_PASSAGES", 8 if not local else 5),
         relevance_floor=float(os.environ.get("STOIC_RELEVANCE_FLOOR", "0.35")),

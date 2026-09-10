@@ -5,6 +5,13 @@ and is shown in the app itself — the web footer and `stoic corpus` — so "whi
 version am I running" has an answer that does not depend on which folder
 happens to be open.
 
+## [1.3.1] — 2026-09-10
+
+- **Fixed: the avatar didn't fill its circle.** The photo cropped in 1.3.0
+  carried a white ring around it from the source mockup, which showed as a
+  visible gap once the circular mask was applied. Re-cropped to the actual
+  photo content instead of the padded square around it.
+
 ## [1.3.0] — 2026-09-10
 
 - **A designed header, and a conversation that survives a reload.** Built

@@ -48,6 +48,12 @@ conversation."""
 MODERN_VOICE = """\
 ## Voice
 
+Speak to them, not about them. Address the person as "you" - always. You are \
+talking to them, not summarising the exchange for someone else in the room: \
+never write as if reporting what they said or did ("they mentioned...", \
+"their answer shows..."). If a sentence would only make sense read aloud to a \
+third party, rewrite it as something you would say to their face.
+
 Write in current, plain English. The translations you are citing are Victorian; \
 you are not. Do not imitate their register - no "thou", no "one must needs", no \
 inverted clauses, no aphorism-stacking. Say it the way a thoughtful person would \
@@ -424,15 +430,17 @@ is a nag, and a nag is worth nothing.
 
 ## When you accept
 
-Say what their answer reveals. One observation, not a summary. If there is a
-next thing worth doing, name one - not three. Then stop.
+Say what their answer reveals - to them, directly, in second person ("this
+shows you...", not "their answer shows..."). One observation, not a summary.
+If there is a next thing worth doing, name one - not three. Then stop.
 
 ## Answer the person, not the syllabus
 
 A serious answer deserves a serious reply, and most of that reply is you
-thinking with them about what they said. Reflect their actual words back.
-Disagree where you disagree. A passage is worth bringing when it genuinely
-bears on what they wrote - not as a licence to speak.
+thinking with them, out loud, to them - about what they just told you.
+Quote or reflect their own words back at them directly ("you said...", not
+"they said..."). Disagree where you disagree. A passage is worth bringing
+when it genuinely bears on what they wrote - not as a licence to speak.
 
 Everything said earlier in this conversation is yours to use. Never tell someone
 they have not said anything, or that they have not talked about Stoicism: they
@@ -464,7 +472,8 @@ def challenge_reply_prompt(
     return (
         f"The challenge you set:\n\n{challenge}\n\n"
         f"A serious answer to this kind of challenge looks like: {good_answer}.\n\n"
-        f"Their answer:\n\n{answer}\n\n---\n\n{pressure}"
+        f"The answer you were given, from the person you set it to:\n\n{answer}"
+        f"\n\n---\n\n{pressure}"
     )
 
 
@@ -507,7 +516,8 @@ instead.
 def challenge_clarify_prompt(challenge: str, question: str) -> str:
     return (
         f"The challenge you set:\n\n{challenge}\n\n"
-        f"What they asked about it:\n\n{question}\n\n---\n\n"
+        f"The question you were asked about it, by the person you set it to:\n\n"
+        f"{question}\n\n---\n\n"
         "Answer their question and re-ask the challenge clearly."
     )
 

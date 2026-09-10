@@ -8,6 +8,78 @@ const drawer = document.getElementById("drawer");
 const drawerBody = document.getElementById("drawer-body");
 const statusRegion = document.getElementById("status-region");
 const challengeButton = document.getElementById("challenge-start");
+const startersBlock = document.getElementById("starters");
+
+// The corpus summary line is filled in once /api/corpus answers; the fuller
+// breakdown is built from the same payload, on demand, in openAbout() below.
+let corpusInfo = null;
+
+/* --------------------------------------------------------- conversation storage */
+
+// One conversation, kept across a reload - not a history you can browse, just
+// the thing you were in the middle of. "+" (see events below) is what starts
+// a genuinely new one; there is no account behind any of this, so nothing here
+// is shared between devices or people.
+const CONVO_KEY = "stoic-conversation";
+
+function persistConversation() {
+  try {
+    localStorage.setItem(CONVO_KEY, JSON.stringify({
+      html: thread.innerHTML,
+      history,
+      citations: Array.from(citationsByTurn.entries()),
+      turnCounter,
+      challenge,
+      closed,
+    }));
+  } catch (error) {
+    // Private browsing, a full quota, or storage disabled outright. Not a
+    // reason to fail the turn that got shown either way - it just will not
+    // survive a reload.
+  }
+}
+
+function clearPersistedConversation() {
+  try {
+    localStorage.removeItem(CONVO_KEY);
+  } catch (error) {
+    // As above.
+  }
+}
+
+// True if a saved conversation was actually restored, so startup knows
+// whether to leave the default opening and starters in place.
+function restoreConversation() {
+  let saved;
+  try {
+    const raw = localStorage.getItem(CONVO_KEY);
+    if (!raw) return false;
+    saved = JSON.parse(raw);
+  } catch (error) {
+    return false;
+  }
+  if (!saved || !saved.turnCounter) return false;
+
+  thread.innerHTML = saved.html;
+  history = saved.history || [];
+  citationsByTurn.clear();
+  for (const [turnId, citations] of saved.citations || []) {
+    citationsByTurn.set(Number(turnId), citations);
+  }
+  turnCounter = saved.turnCounter;
+  challenge = saved.challenge || null;
+  closed = Boolean(saved.closed);
+  startersBlock.hidden = true;
+
+  if (closed) {
+    input.disabled = true;
+    sendButton.disabled = true;
+    input.placeholder = "This conversation has ended";
+  } else if (challenge) {
+    input.placeholder = "Your answer";
+  }
+  return true;
+}
 
 let history = [];
 let busy = false;
@@ -67,7 +139,7 @@ const STARTERS = [
 
 function renderStarters() {
   document.getElementById("starter-rail").innerHTML = STARTERS.map(
-    (text) => `<button type="button" class="starter">${escapeHtml(text)}</button>`
+    (text) => `<button type="button" class="starter ghost">${escapeHtml(text)}</button>`
   ).join("");
 }
 
@@ -377,6 +449,11 @@ function renderBody(text, turnId, citations) {
 function clearOpening() {
   const opening = thread.querySelector(".opening");
   if (opening) opening.remove();
+  // The starter rail and today's challenge are there to get a first message
+  // typed. Once one has - this is the one place every path into a
+  // conversation passes through - they have done their job and stop holding
+  // a permanent row above the composer.
+  startersBlock.hidden = true;
 }
 
 function addUserTurn(text) {
@@ -386,6 +463,7 @@ function addUserTurn(text) {
   el.innerHTML = `<p>${escapeHtml(text)}</p>`;
   thread.appendChild(el);
   scrollToEnd();
+  persistConversation();
 }
 
 function sourceLines(turnId, citations) {
@@ -434,6 +512,7 @@ function addAnswer(payload, kind) {
 
   say(payload);
   if (payload.closed) closeConversation();
+  persistConversation();
   return citations.length;
 }
 
@@ -463,6 +542,7 @@ function extendStreamingTurn(turn, payload) {
 function closeStreamingTurn(turn, payload) {
   turn.el.classList.remove("streaming");
   if (payload.closed) closeConversation();
+  persistConversation();
 }
 
 // Errors keep the question, so a failure never costs the user their typing.
@@ -472,7 +552,7 @@ function addError(message, question) {
   el.innerHTML =
     `<div class="notice">${escapeHtml(message)}</div>` +
     (question
-      ? `<div class="sources"><button type="button" class="retry" data-question="${escapeHtml(question)}">Try again</button></div>`
+      ? `<div class="sources"><button type="button" class="retry ghost" data-question="${escapeHtml(question)}">Try again</button></div>`
       : "");
   thread.appendChild(el);
   scrollToEnd();
@@ -488,7 +568,7 @@ function setStatus(message, { cancellable = false, elapsedFrom = null } = {}) {
   statusRegion.innerHTML =
     `<span class="status-text">${escapeHtml(message)}</span>` +
     (elapsedFrom ? `<span class="status-elapsed" id="status-elapsed"></span>` : "") +
-    (cancellable ? `<button type="button" class="cancel" id="cancel">Stop</button>` : "");
+    (cancellable ? `<button type="button" class="cancel ghost" id="cancel">Stop</button>` : "");
 }
 
 function startElapsed(from) {
@@ -522,12 +602,13 @@ function closeConversation() {
   note.className = "closed-note";
   note.innerHTML =
     "<span>Stoic-bot ended the conversation here. The reason is in the last message.</span>" +
-    '<button type="button" class="restart" id="restart">Start a new one</button>';
+    '<button type="button" class="restart ghost" id="restart">Start a new one</button>';
   thread.appendChild(note);
   scrollToEnd();
   // Move focus to the only remaining action, so the state is discoverable
   // without sight and the disabled composer is never a dead end.
   document.getElementById("restart").focus();
+  persistConversation();
 }
 
 function startOver() {
@@ -543,11 +624,37 @@ function startOver() {
   input.disabled = false;
   sendButton.disabled = false;
   input.placeholder = "What are you working through?";
+  startersBlock.hidden = false;
   setStatus("");
+  clearPersistedConversation();
   input.focus();
 }
 
 /* ---------------------------------------------------------------- drawer */
+
+// The same panel a citation opens, reused for the corpus breakdown: only one
+// is ever open at a time, and building a second dialog just to hold a few
+// paragraphs of meta text would be a component for a component's sake.
+function openAbout() {
+  if (!corpusInfo) return;
+  const works = corpusInfo.works
+    .map((w) => `${escapeHtml(w.title)} (${w.passages})`)
+    .join(" · ");
+  const versionLine = corpusInfo.version
+    ? `<p>Stoic-bot ${escapeHtml(corpusInfo.version)}</p>`
+    : "";
+  drawerBody.innerHTML =
+    `<h2 id="drawer-title">About this corpus</h2>` +
+    `<div class="about-lines">` +
+    `<p>Every claim traced to a passage you can open.</p>` +
+    `<p>Grounded in ${corpusInfo.total} passages — ${works}. Public-domain translations.</p>` +
+    `<p>Answering with <b>${escapeHtml(corpusInfo.backend || corpusInfo.model || "unknown model")}</b>. ` +
+    `Every citation is checked against the source before you see it — that a passage says ` +
+    `what it is quoted as saying, not that it fits your situation.</p>` +
+    versionLine +
+    `</div>`;
+  drawer.showModal();
+}
 
 async function openCitation(turnId, n) {
   const citations = citationsByTurn.get(Number(turnId)) || [];
@@ -893,7 +1000,7 @@ document.addEventListener("click", (event) => {
     hush();
     return;
   }
-  if (event.target.closest(".restart")) {
+  if (event.target.closest(".restart") || event.target.closest("#new-chat")) {
     startOver();
     return;
   }
@@ -904,6 +1011,10 @@ document.addEventListener("click", (event) => {
   }
   if (event.target.closest("#challenge-start")) {
     startChallenge();
+    return;
+  }
+  if (event.target.closest("#corpus-summary")) {
+    openAbout();
     return;
   }
   const starter = event.target.closest(".starter");
@@ -939,6 +1050,7 @@ document.getElementById("drawer-close").addEventListener("click", () => drawer.c
 /* --------------------------------------------------------------- startup */
 
 renderStarters();
+restoreConversation();
 
 refreshVoices();
 if (synth) synth.addEventListener("voiceschanged", refreshVoices);
@@ -946,24 +1058,23 @@ if (synth) synth.addEventListener("voiceschanged", refreshVoices);
 fetch("/api/corpus")
   .then((r) => r.json())
   .then((info) => {
-    const footer = document.getElementById("corpus");
+    const footer = document.getElementById("corpus-summary").parentElement;
     if (info.error) {
       footer.innerHTML = `<span class="bad">${escapeHtml(info.error)}</span>`;
       return;
     }
     canListen = Boolean(info.listening);
     setMicState("idle");
-    const works = info.works
-      .map((w) => `${escapeHtml(w.title)} (${w.passages})`)
-      .join(" · ");
-    footer.innerHTML =
-      `Grounded in ${info.total} passages — ${works}. Public-domain translations.` +
-      `<br>Answering with <b>${escapeHtml(info.backend || info.model || "unknown model")}</b>. ` +
-      `Every citation is checked against the source before you see it — that a passage ` +
-      `says what it is quoted as saying, not that it fits your situation.` +
-      (info.version ? `<br>Stoic-bot ${escapeHtml(info.version)}` : "");
+    // Kept for the About panel (openAbout()) - nothing built from this is
+    // shown until the icon above is actually pressed.
+    corpusInfo = info;
+    const model = info.backend || info.model || "unknown model";
+    const version = info.version ? ` · v${info.version}` : "";
+    document.getElementById("corpus-summary").setAttribute(
+      "aria-label", `About this corpus: ${info.total} passages, answering with ${model}${version}`
+    );
   })
   .catch(() => {
-    document.getElementById("corpus").innerHTML =
+    document.getElementById("corpus-summary").parentElement.innerHTML =
       '<span class="bad">Could not read the corpus status.</span>';
   });

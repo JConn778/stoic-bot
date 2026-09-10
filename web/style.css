@@ -14,7 +14,18 @@
   --warn-bg: #fdf3e3;
   --warn-ink: #7a5320;
   --radius: 10px;
+  --radius-sm: 8px;
   --measure: 68ch;
+
+  /* A small, deliberate scale. Every size on the page comes from here rather
+     than a one-off number picked to make one element look right in isolation. */
+  --fs-2xs: 11.5px;
+  --fs-xs: 12.5px;
+  --fs-sm: 13.5px;
+  --fs-base: 15px;
+  --fs-body: 16px;
+  --fs-lg: 19px;
+  --fs-xl: 24px;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -70,43 +81,89 @@ body {
   overflow-wrap: break-word;
   background: var(--bg);
   color: var(--ink);
-  font: 16px/1.6 ui-serif, Georgia, "Iowan Old Style", Palatino, serif;
+  font: var(--fs-body)/1.6 ui-serif, Georgia, "Iowan Old Style", Palatino, serif;
   -webkit-font-smoothing: antialiased;
 }
 
 .app {
   max-width: 900px;
   margin: 0 auto;
-  padding: 0 20px 40px;
+  padding: 0 20px 32px;
   min-height: 100vh;
   display: flex;
   flex-direction: column;
 }
 
+/* A borderless secondary control: text plus a hover/focus fill rather than an
+   outline. Used for anything that is available, not the one thing to do next -
+   the starter chips, the mic, reading aloud, restarting, cancelling. A page
+   where every one of these is instead a bordered pill reads as generated
+   rather than composed: the accent-filled Ask button is the only place a hard
+   edge should draw the eye. */
+.ghost {
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--ink-soft);
+  font-family: ui-sans-serif, system-ui, sans-serif;
+  cursor: pointer;
+}
+
+.ghost:hover { background: var(--accent-soft); color: var(--ink); }
+
 /* ---------------------------------------------------------------- masthead */
 
 .masthead {
   display: flex;
-  flex-wrap: wrap;
-  gap: 16px;
-  align-items: flex-end;
-  justify-content: space-between;
-  padding: 28px 0 18px;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px 0;
   border-bottom: 1px solid var(--rule);
 }
 
-.brand h1 {
-  margin: 0;
-  font-size: 26px;
-  letter-spacing: -0.015em;
-  font-weight: 600;
+/* New chat, wordmark, avatar - a fixed three-up row so the wordmark stays
+   centered regardless of how wide the button or the photo end up being,
+   rather than pinned to one edge. */
+.masthead-top {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 12px;
 }
 
-.tagline {
-  margin: 4px 0 0;
-  color: var(--ink-faint);
-  font-size: 14px;
-  font-family: ui-sans-serif, system-ui, sans-serif;
+.new-chat {
+  justify-self: start;
+  width: 34px;
+  height: 34px;
+  border-radius: 999px;
+  font-size: 21px;
+  font-weight: 400;
+  line-height: 1;
+}
+
+.wordmark {
+  justify-self: center;
+  margin: 0;
+  height: 22px;
+  line-height: 0;
+}
+
+.wordmark img { display: block; height: 100%; width: auto; }
+
+@media (prefers-color-scheme: dark) {
+  .wordmark img { filter: invert(1); }
+}
+
+/* Decorative only - see openAbout() in app.js for the one place account-like
+   information (what this is answering with) actually lives. There is no
+   account behind this photo; it is a personal touch, not a control. */
+.avatar {
+  justify-self: end;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  object-fit: cover;
+  display: block;
 }
 
 .modes {
@@ -128,16 +185,19 @@ body {
   margin: 0;
 }
 
+/* One line, not a two-row card with its own subtitle: which mode you are in
+   is a fact worth a glance, not a decision that needs re-explaining on every
+   screen. The fuller wording lives in the label's title tooltip and in a
+   screen-reader-only span, so nothing is actually lost - it just stops
+   competing with the conversation for space. */
 .mode-box {
   display: flex;
-  flex-direction: column;
-  gap: 1px;
-  padding: 7px 13px;
+  align-items: center;
+  padding: 6px 14px;
   border: 1px solid var(--control-border);
-  border-radius: var(--radius);
+  border-radius: 999px;
   background: transparent;
   color: var(--ink-soft);
-  text-align: left;
   font-family: ui-sans-serif, system-ui, sans-serif;
 }
 
@@ -154,8 +214,7 @@ body {
   outline-offset: 2px;
 }
 
-.mode-name { font-size: 14px; font-weight: 600; }
-.mode-hint { font-size: 11.5px; color: var(--ink-soft); }   /* 5.83:1 on the checked box, 6.51:1 unchecked */
+.mode-name { font-size: var(--fs-sm); font-weight: 600; }
 
 /* ------------------------------------------------------------------ thread */
 
@@ -166,12 +225,17 @@ main.main {
   min-height: 0;
 }
 
-.thread { flex: 1; padding: 26px 0 10px; }
+.thread { flex: 1; padding: 24px 0 10px; }
 
 .opening { color: var(--ink-soft); max-width: var(--measure); }
 .opening > p { margin-top: 0; }
 
-/* The starter rail sits above the composer and stays for the whole session. */
+/* The starter rail and today's challenge exist to get a first message typed.
+   Once one has been - see clearOpening() in app.js - they have done their
+   job and stop taking up a permanent row above the composer; starting over
+   brings them back. The [hidden] rule matters here: sticky positioning below
+   sets its own `display`, which would otherwise silently outrank the
+   attribute the same way it once did for the mic. */
 
 .starters {
   position: sticky;
@@ -182,6 +246,8 @@ main.main {
   gap: 8px;
   padding: 6px 0 2px;
 }
+
+.starters[hidden] { display: none; }
 
 .starter-rail {
   display: flex;
@@ -200,44 +266,43 @@ main.main {
      the question they were about to ask. The rail already scrolls, so the
      chips can simply be as wide as their text. */
   max-width: 46ch;
-  padding: 8px 13px;
-  border: 1px solid var(--control-border);
-  border-radius: 999px;
+  padding: 7px 13px;
+  border-color: var(--rule);
   background: var(--panel);
-  color: var(--ink-soft);
-  font-family: ui-sans-serif, system-ui, sans-serif;
-  font-size: 13.5px;
-  cursor: pointer;
+  font-size: var(--fs-sm);
 }
 
-.starter:hover { border-color: var(--accent); color: var(--ink); }
+.starter:hover, .starter:focus-visible { border-color: var(--accent); background: var(--accent-soft); }
 
-/* Its own row, full width, taller: a suggested question is something you ask;
-   a challenge is something the room poses to you and presses you on. Reading
-   as one more pill in the rail below said otherwise, so it no longer sits
-   there. */
+/* Its own row, full width: a suggested question is something you ask; a
+   challenge is something the room poses to you and presses you on. Reading as
+   one more chip in the rail below said otherwise, so it no longer sits there.
+   Quiet at rest and stated plainly on arrival, rather than pre-lit like an
+   already-selected option - the accent is what happens when you reach for it,
+   not the default state of a thing you have not chosen yet. */
 .challenge-start {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
   gap: 1px;
   width: 100%;
-  padding: 9px 15px;
-  border: 1px solid var(--accent);
-  border-radius: 12px;
-  background: var(--accent-soft);
+  padding: 10px 15px;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  background: var(--panel);
   color: var(--ink);
   font-family: ui-sans-serif, system-ui, sans-serif;
   text-align: left;
   cursor: pointer;
 }
 
-.challenge-start-label { font-size: 13.5px; font-weight: 600; }
-.challenge-start-hint { font-size: 12px; font-weight: 400; color: var(--ink-faint); }
+.challenge-start-label { font-size: var(--fs-sm); font-weight: 600; }
+.challenge-start-hint { font-size: var(--fs-2xs); font-weight: 400; color: var(--ink-faint); }
 
-.challenge-start:hover { background: var(--accent); }
-.challenge-start:hover .challenge-start-label,
-.challenge-start:hover .challenge-start-hint { color: var(--on-accent); }
+.challenge-start:hover, .challenge-start:focus-visible {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
 .challenge-start[disabled] { opacity: 0.5; cursor: default; }
 
 /* A challenge is the Stoics speaking first, so it is set apart from the
@@ -249,8 +314,6 @@ main.main {
 
 .turn.challenge .speaker { color: var(--accent); }
 
-/* `display: flex` below outranks the browser's own [hidden] rule, which is how
-   a hidden control ends up visible anyway. */
 .mic[hidden] { display: none; }
 
 .mic {
@@ -261,13 +324,9 @@ main.main {
   display: flex;
   align-items: center;
   justify-content: center;
-  border: 1px solid var(--control-border);
   border-radius: 999px;
-  background: var(--panel);
-  cursor: pointer;
 }
 
-.mic:hover { border-color: var(--accent); }
 .mic:disabled { cursor: default; opacity: 0.6; }
 
 .mic-dot {
@@ -279,7 +338,7 @@ main.main {
 
 /* Recording is the one state that must be unmistakable, and it is carried by
    size and a ring as well as by colour. */
-.mic[data-state="recording"] { border-color: var(--rubric, #a3352c); }
+.mic[data-state="recording"] { background: var(--accent-soft); }
 .mic[data-state="recording"] .mic-dot {
   background: var(--rubric, #a3352c);
   box-shadow: 0 0 0 4px rgba(163, 53, 44, 0.18);
@@ -290,22 +349,14 @@ main.main {
   flex: 0 0 auto;
   align-self: flex-end;
   padding: 8px 13px;
-  border: 1px solid var(--control-border);
-  border-radius: 999px;
-  background: var(--panel);
-  color: var(--ink-soft);
   font: inherit;
-  font-size: 14px;
-  cursor: pointer;
+  font-size: var(--fs-sm);
 }
-
-.speak:hover { border-color: var(--accent); color: var(--accent); }
 
 /* Pressed is the whole state of this control, so it has to be visible at a
    glance and not by colour alone. */
 .speak[aria-pressed="true"] {
   background: var(--accent-soft);
-  border-color: var(--accent);
   color: var(--accent);
   font-weight: 600;
 }
@@ -344,7 +395,7 @@ main.main {
 
 .speaker {
   font-family: ui-sans-serif, system-ui, sans-serif;
-  font-size: 12px;
+  font-size: var(--fs-2xs);
   font-weight: 700;
   letter-spacing: 0.07em;
   text-transform: uppercase;
@@ -376,7 +427,7 @@ main.main {
   background: transparent;
   color: var(--accent);
   font-family: ui-sans-serif, system-ui, sans-serif;
-  font-size: 11px;
+  font-size: var(--fs-2xs);
   font-weight: 700;
   line-height: 15px;
   vertical-align: 2px;
@@ -392,7 +443,7 @@ main.main {
   display: grid;
   gap: 5px;
   font-family: ui-sans-serif, system-ui, sans-serif;
-  font-size: 13px;
+  font-size: var(--fs-xs);
 }
 
 .source-line {
@@ -415,7 +466,7 @@ main.main {
   background: var(--warn-bg);
   color: var(--warn-ink);
   font-family: ui-sans-serif, system-ui, sans-serif;
-  font-size: 13px;
+  font-size: var(--fs-xs);
 }
 
 .closed-note {
@@ -428,21 +479,14 @@ main.main {
   border-top: 1px solid var(--rule);
   color: var(--ink-faint);
   font-family: ui-sans-serif, system-ui, sans-serif;
-  font-size: 13.5px;
+  font-size: var(--fs-sm);
 }
 
-.restart {
+.restart, .retry {
   padding: 7px 14px;
-  border: 1px solid var(--control-border);
-  border-radius: 999px;
-  background: var(--panel);
-  color: var(--ink-soft);
   font: inherit;
-  font-size: 13px;
-  cursor: pointer;
+  font-size: var(--fs-xs);
 }
-
-.restart:hover { border-color: var(--accent); color: var(--accent); }
 
 #input:disabled { opacity: 0.55; cursor: not-allowed; }
 
@@ -456,28 +500,21 @@ main.main {
   padding: 6px 0 4px;
   color: var(--ink-soft);
   font-family: ui-sans-serif, system-ui, sans-serif;
-  font-size: 13.5px;
+  font-size: var(--fs-sm);
 }
 
 .status-elapsed { color: var(--ink-faint); font-variant-numeric: tabular-nums; }
 
 .cancel {
   padding: 5px 12px;
-  border: 1px solid var(--control-border);
-  border-radius: 999px;
-  background: var(--panel);
-  color: var(--ink-soft);
   font: inherit;
-  font-size: 12.5px;
-  cursor: pointer;
+  font-size: var(--fs-xs);
 }
-
-.cancel:hover { border-color: var(--accent); color: var(--accent); }
 
 .status {
   color: var(--ink-soft);
   font-family: ui-sans-serif, system-ui, sans-serif;
-  font-size: 13.5px;
+  font-size: var(--fs-sm);
   padding: 4px 0 12px;
 }
 
@@ -508,7 +545,7 @@ main.main {
   background: var(--panel);
   color: var(--ink);
   font: inherit;
-  font-size: 15px;
+  font-size: var(--fs-base);
   max-height: 190px;
 }
 
@@ -521,27 +558,51 @@ main.main {
   background: var(--accent);
   color: var(--on-accent);
   font-family: ui-sans-serif, system-ui, sans-serif;
-  font-size: 14px;
+  font-size: var(--fs-sm);
   font-weight: 600;
   cursor: pointer;
 }
 
 #send:disabled { opacity: 0.45; cursor: default; }
 
-.corpus {
+/* Not even a line of text at rest - a glyph. What the corpus is grounded in,
+   what is answering, and the citation-checking explanation are real
+   information, but none of it is anyone's business until they ask; the full
+   breakdown is one tap away in the same drawer a citation opens. A genuine
+   problem (the corpus failed to load) is the one thing here that still shows
+   without being asked for - see the fetch handler in app.js. */
+.corpus { padding-top: 6px; }
+
+.corpus-summary {
+  width: 26px;
+  height: 26px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: none;
   color: var(--ink-faint);
-  font-family: ui-sans-serif, system-ui, sans-serif;
-  font-size: 12px;
-  border-top: 1px solid var(--rule);
-  padding-top: 12px;
+  font-size: 15px;
+  line-height: 1;
+  cursor: pointer;
 }
 
-.corpus .bad { color: #b4442c; }
+.corpus-summary:hover { background: var(--accent-soft); color: var(--ink-soft); }
+
+.corpus .bad {
+  color: #b4442c;
+  font-family: ui-sans-serif, system-ui, sans-serif;
+  font-size: var(--fs-xs);
+}
 
 /* ------------------------------------------------------------------ drawer */
 
 /* Native <dialog>. Focus containment, inert background, Escape-to-close and
-   focus restoration are provided by the platform rather than scripted. */
+   focus restoration are provided by the platform rather than scripted. The
+   same panel serves a cited passage and the corpus summary above - one
+   component, not two, since only ever one is open at a time. */
 dialog.drawer {
   position: fixed;
   inset: 0 0 0 auto;
@@ -571,18 +632,28 @@ dialog.drawer::backdrop { background: rgba(0, 0, 0, 0.32); }
   cursor: pointer;
 }
 
-.drawer h2 { margin: 0 0 2px; font-size: 19px; padding-right: 32px; }
-.drawer .attrib { color: var(--ink-faint); font-family: ui-sans-serif, system-ui, sans-serif; font-size: 12.5px; margin-bottom: 16px; }
+.drawer h2 { margin: 0 0 2px; font-size: var(--fs-lg); padding-right: 32px; }
+.drawer .attrib { color: var(--ink-faint); font-family: ui-sans-serif, system-ui, sans-serif; font-size: var(--fs-xs); margin-bottom: 16px; }
 .drawer blockquote { overflow-wrap: anywhere; margin: 0 0 18px; padding-left: 15px; border-left: 2px solid var(--accent); color: var(--ink); }
 .drawer .quoted { background: var(--accent-soft); }
-.drawer a { color: var(--accent); font-family: ui-sans-serif, system-ui, sans-serif; font-size: 13.5px; }
+.drawer a { color: var(--accent); font-family: ui-sans-serif, system-ui, sans-serif; font-size: var(--fs-sm); }
 
 .drawer-note {
   margin: 0 0 14px;
   font-family: ui-sans-serif, system-ui, sans-serif;
-  font-size: 12.5px;
+  font-size: var(--fs-xs);
   color: var(--ink-faint);
 }
+
+.drawer .about-lines p {
+  margin: 0 0 12px;
+  font-family: ui-sans-serif, system-ui, sans-serif;
+  font-size: var(--fs-sm);
+  color: var(--ink-soft);
+  line-height: 1.55;
+}
+.drawer .about-lines p:last-child { margin-bottom: 0; }
+.drawer .about-lines b { color: var(--ink); font-weight: 600; }
 
 /* A reading aid, not the source - set apart from the blockquote above it
    rather than styled to look like more quoted text. */
@@ -592,7 +663,7 @@ dialog.drawer::backdrop { background: rgba(0, 0, 0, 0.32); }
   border-radius: 6px;
   background: var(--panel);
   font-family: ui-sans-serif, system-ui, sans-serif;
-  font-size: 13px;
+  font-size: var(--fs-sm);
   line-height: 1.5;
   color: var(--ink-soft);
 }

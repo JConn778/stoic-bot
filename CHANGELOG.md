@@ -5,6 +5,39 @@ and is shown in the app itself — the web footer and `stoic corpus` — so "whi
 version am I running" has an answer that does not depend on which folder
 happens to be open.
 
+## [1.2.0] — 2026-09-10
+
+- **A quieter interface.** Reported directly: the app read as generated
+  rather than designed, and too much stayed on screen whether or not it was
+  needed for what you were doing right now. Researched what actually
+  distinguishes a considered interface from a generic one (2026 write-ups on
+  "AI design slop" and on progressive disclosure converge on the same two
+  things: uniform bordered-pill treatment on every control regardless of its
+  importance, and permanent chrome that never recedes once its moment has
+  passed), then applied both findings here rather than to a mockup.
+  - The corpus footer — a permanent paragraph of per-work counts, the model
+    name, and the citation-checking explanation, shown on every screen
+    whether you asked or not — is now one line at rest ("2,382 passages ·
+    Claude · v1.2.0"), with the full breakdown a tap away in the same drawer
+    a citation already opens. Nothing is gone; it just stopped competing
+    with the conversation for space.
+  - The starter-prompt rail and today's-challenge card, previously sticky
+    above the composer for the whole session, now recede the moment a first
+    message is sent — they exist to get a conversation started, not to keep
+    occupying the screen once it has.
+  - The mode selector dropped its permanently-shown subtitle ("One voice,
+    the whole corpus" / "Each philosopher, their own works only") in favor
+    of a compact single-line control; the fuller wording survives as a
+    hover tooltip and for screen readers, so nothing is actually lost.
+  - Every secondary control — the starter chips, mic, read-aloud toggle,
+    restart, cancel, retry — moved off the bordered-pill treatment applied
+    to all of them uniformly and onto a single quieter "ghost" style, so
+    the one filled accent button (Ask) is once again the only thing that
+    visually asks for a click by default. `today's challenge` is quiet at
+    rest rather than pre-highlighted, since it is one option to consider,
+    not one already chosen.
+  - A small, explicit type scale replaces a dozen ad hoc font sizes.
+
 ## [1.1.2] — 2026-09-10
 
 - **Fixed: replies could talk about the person instead of to them.** Reported

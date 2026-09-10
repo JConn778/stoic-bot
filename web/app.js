@@ -8,6 +8,11 @@ const drawer = document.getElementById("drawer");
 const drawerBody = document.getElementById("drawer-body");
 const statusRegion = document.getElementById("status-region");
 const challengeButton = document.getElementById("challenge-start");
+const startersBlock = document.getElementById("starters");
+
+// The corpus summary line is filled in once /api/corpus answers; the fuller
+// breakdown is built from the same payload, on demand, in openAbout() below.
+let corpusInfo = null;
 
 let history = [];
 let busy = false;
@@ -67,7 +72,7 @@ const STARTERS = [
 
 function renderStarters() {
   document.getElementById("starter-rail").innerHTML = STARTERS.map(
-    (text) => `<button type="button" class="starter">${escapeHtml(text)}</button>`
+    (text) => `<button type="button" class="starter ghost">${escapeHtml(text)}</button>`
   ).join("");
 }
 
@@ -377,6 +382,11 @@ function renderBody(text, turnId, citations) {
 function clearOpening() {
   const opening = thread.querySelector(".opening");
   if (opening) opening.remove();
+  // The starter rail and today's challenge are there to get a first message
+  // typed. Once one has - this is the one place every path into a
+  // conversation passes through - they have done their job and stop holding
+  // a permanent row above the composer.
+  startersBlock.hidden = true;
 }
 
 function addUserTurn(text) {
@@ -472,7 +482,7 @@ function addError(message, question) {
   el.innerHTML =
     `<div class="notice">${escapeHtml(message)}</div>` +
     (question
-      ? `<div class="sources"><button type="button" class="retry" data-question="${escapeHtml(question)}">Try again</button></div>`
+      ? `<div class="sources"><button type="button" class="retry ghost" data-question="${escapeHtml(question)}">Try again</button></div>`
       : "");
   thread.appendChild(el);
   scrollToEnd();
@@ -488,7 +498,7 @@ function setStatus(message, { cancellable = false, elapsedFrom = null } = {}) {
   statusRegion.innerHTML =
     `<span class="status-text">${escapeHtml(message)}</span>` +
     (elapsedFrom ? `<span class="status-elapsed" id="status-elapsed"></span>` : "") +
-    (cancellable ? `<button type="button" class="cancel" id="cancel">Stop</button>` : "");
+    (cancellable ? `<button type="button" class="cancel ghost" id="cancel">Stop</button>` : "");
 }
 
 function startElapsed(from) {
@@ -522,7 +532,7 @@ function closeConversation() {
   note.className = "closed-note";
   note.innerHTML =
     "<span>Stoic-bot ended the conversation here. The reason is in the last message.</span>" +
-    '<button type="button" class="restart" id="restart">Start a new one</button>';
+    '<button type="button" class="restart ghost" id="restart">Start a new one</button>';
   thread.appendChild(note);
   scrollToEnd();
   // Move focus to the only remaining action, so the state is discoverable
@@ -543,11 +553,35 @@ function startOver() {
   input.disabled = false;
   sendButton.disabled = false;
   input.placeholder = "What are you working through?";
+  startersBlock.hidden = false;
   setStatus("");
   input.focus();
 }
 
 /* ---------------------------------------------------------------- drawer */
+
+// The same panel a citation opens, reused for the corpus breakdown: only one
+// is ever open at a time, and building a second dialog just to hold a few
+// paragraphs of meta text would be a component for a component's sake.
+function openAbout() {
+  if (!corpusInfo) return;
+  const works = corpusInfo.works
+    .map((w) => `${escapeHtml(w.title)} (${w.passages})`)
+    .join(" · ");
+  const versionLine = corpusInfo.version
+    ? `<p>Stoic-bot ${escapeHtml(corpusInfo.version)}</p>`
+    : "";
+  drawerBody.innerHTML =
+    `<h2 id="drawer-title">About this corpus</h2>` +
+    `<div class="about-lines">` +
+    `<p>Grounded in ${corpusInfo.total} passages — ${works}. Public-domain translations.</p>` +
+    `<p>Answering with <b>${escapeHtml(corpusInfo.backend || corpusInfo.model || "unknown model")}</b>. ` +
+    `Every citation is checked against the source before you see it — that a passage says ` +
+    `what it is quoted as saying, not that it fits your situation.</p>` +
+    versionLine +
+    `</div>`;
+  drawer.showModal();
+}
 
 async function openCitation(turnId, n) {
   const citations = citationsByTurn.get(Number(turnId)) || [];
@@ -906,6 +940,10 @@ document.addEventListener("click", (event) => {
     startChallenge();
     return;
   }
+  if (event.target.closest("#corpus-summary")) {
+    openAbout();
+    return;
+  }
   const starter = event.target.closest(".starter");
   if (starter) {
     challenge = null;
@@ -946,24 +984,23 @@ if (synth) synth.addEventListener("voiceschanged", refreshVoices);
 fetch("/api/corpus")
   .then((r) => r.json())
   .then((info) => {
-    const footer = document.getElementById("corpus");
+    const line = document.getElementById("corpus-line");
     if (info.error) {
-      footer.innerHTML = `<span class="bad">${escapeHtml(info.error)}</span>`;
+      line.innerHTML = `<span class="bad">${escapeHtml(info.error)}</span>`;
+      document.getElementById("corpus-summary").disabled = true;
       return;
     }
     canListen = Boolean(info.listening);
     setMicState("idle");
-    const works = info.works
-      .map((w) => `${escapeHtml(w.title)} (${w.passages})`)
-      .join(" · ");
-    footer.innerHTML =
-      `Grounded in ${info.total} passages — ${works}. Public-domain translations.` +
-      `<br>Answering with <b>${escapeHtml(info.backend || info.model || "unknown model")}</b>. ` +
-      `Every citation is checked against the source before you see it — that a passage ` +
-      `says what it is quoted as saying, not that it fits your situation.` +
-      (info.version ? `<br>Stoic-bot ${escapeHtml(info.version)}` : "");
+    // Kept for the About panel (openAbout()); the line below is deliberately
+    // the only thing shown without asking for it.
+    corpusInfo = info;
+    const model = info.backend || info.model || "unknown model";
+    const version = info.version ? ` · v${info.version}` : "";
+    line.textContent = `${info.total} passages · ${model}${version}`;
   })
   .catch(() => {
-    document.getElementById("corpus").innerHTML =
+    document.getElementById("corpus-line").innerHTML =
       '<span class="bad">Could not read the corpus status.</span>';
+    document.getElementById("corpus-summary").disabled = true;
   });

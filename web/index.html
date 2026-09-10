@@ -20,18 +20,18 @@
          behaviour it did not implement. -->
     <fieldset class="modes">
       <legend class="visually-hidden">Conversation mode</legend>
-      <label class="mode">
+      <label class="mode" title="One voice, drawing on the whole corpus">
         <input type="radio" name="mode" value="counsel" checked>
         <span class="mode-box">
           <span class="mode-name">Counsel</span>
-          <span class="mode-hint">One voice, the whole corpus</span>
+          <span class="visually-hidden"> — one voice, the whole corpus</span>
         </span>
       </label>
-      <label class="mode">
+      <label class="mode" title="Each philosopher, their own works only">
         <input type="radio" name="mode" value="council">
         <span class="mode-box">
           <span class="mode-name">The room</span>
-          <span class="mode-hint">Each philosopher, their own works only</span>
+          <span class="visually-hidden"> — each philosopher, their own works only</span>
         </span>
       </label>
     </fieldset>
@@ -65,11 +65,11 @@
     <!-- Hidden until a voice that speaks on this machine is available; there is
          no fallback to a network voice. -->
     <!-- Hidden until the server reports a speech model it can actually load. -->
-    <button type="button" class="mic" id="mic" data-state="idle" aria-pressed="false" hidden>
+    <button type="button" class="mic ghost" id="mic" data-state="idle" aria-pressed="false" hidden>
       <span class="visually-hidden">Speak instead of typing</span>
       <span aria-hidden="true" class="mic-dot"></span>
     </button>
-    <button type="button" class="speak" id="speak" aria-pressed="false" hidden>
+    <button type="button" class="speak ghost" id="speak" aria-pressed="false" hidden>
       <span class="visually-hidden">Read answers aloud</span>
       <span aria-hidden="true">Speak</span>
     </button>
@@ -78,7 +78,11 @@
 
   </main>
 
-  <footer class="corpus" id="corpus"></footer>
+  <footer class="corpus">
+    <button type="button" class="corpus-summary" id="corpus-summary" aria-haspopup="dialog" aria-controls="drawer">
+      <span id="corpus-line">Loading…</span>
+    </button>
+  </footer>
 </div>
 
 <!-- Native <dialog> + showModal(): focus containment, inert background,

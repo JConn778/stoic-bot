@@ -5,6 +5,20 @@ and is shown in the app itself — the web footer and `stoic corpus` — so "whi
 version am I running" has an answer that does not depend on which folder
 happens to be open.
 
+## [1.1.2] — 2026-09-10
+
+- **Fixed: replies could talk about the person instead of to them.** Reported
+  from real use: a reply to the day's challenge referred to the person in the
+  third person, as though summarising the exchange for someone else in the
+  room, rather than speaking to them directly. `MODERN_VOICE` — the shared
+  voice guidance behind every generating prompt — never actually said to
+  address the person as "you"; it now does, explicitly. Separately, the
+  challenge-reply and challenge-clarify prompts handed the model a data block
+  labeled "Their answer:" / "What they asked about it:" immediately before it
+  had to speak, which primed the same third-person framing right at the point
+  of generation. Both are now phrased without a third-person pronoun for the
+  person being addressed.
+
 ## [1.1.1] — 2026-09-10
 
 - **Fixed: a challenge reply could fail citation checking even when grounded.**

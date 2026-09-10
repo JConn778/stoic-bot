@@ -1,3 +1,3 @@
 """Stoic-bot: a counsel engine grounded in verifiable, citable primary texts."""
 
-__version__ = "1.3.1"
+__version__ = "1.4.0"

@@ -2,14 +2,16 @@
 
 from __future__ import annotations
 
+import base64
 import json
 import queue
+import secrets
 import threading
 from typing import Optional
 
 try:
     from fastapi import FastAPI, HTTPException, Request
-    from fastapi.responses import FileResponse, StreamingResponse
+    from fastapi.responses import FileResponse, Response, StreamingResponse
     from fastapi.staticfiles import StaticFiles
     from pydantic import BaseModel, Field
 except ModuleNotFoundError as exc:  # pragma: no cover - a setup path, not logic
@@ -42,6 +44,35 @@ WEB_DIR = REPO_ROOT / "web"
 app = FastAPI(title="Stoic-bot", docs_url=None, redoc_url=None)
 
 _settings = load_settings()
+
+
+@app.middleware("http")
+async def _require_password(request: Request, call_next):
+    """Gate every request behind STOIC_PASSWORD, when one is set.
+
+    Off by default: unset, this is exactly the trust model the rest of the
+    app assumes - one person, reachable only by them. Setting a password is
+    what you do the moment that stops being true, whether that is a phone on
+    the same network or a host on the open internet. HTTP Basic rather than
+    a login page, so the browser's own credential prompt and storage do the
+    work; the username is not checked at all, only the password.
+    """
+    if not _settings.password:
+        return await call_next(request)
+    header = request.headers.get("authorization", "")
+    supplied = ""
+    if header.startswith("Basic "):
+        try:
+            decoded = base64.b64decode(header[6:]).decode("utf-8")
+            _, _, supplied = decoded.partition(":")
+        except Exception:  # noqa: BLE001 - malformed header, treat as no credentials
+            supplied = ""
+    if secrets.compare_digest(supplied, _settings.password):
+        return await call_next(request)
+    return Response(
+        status_code=401,
+        headers={"WWW-Authenticate": 'Basic realm="Stoic-bot"'},
+    )
 _store: CorpusStore | None = None
 _engine: StoicEngine | None = None
 _startup_error: str | None = None

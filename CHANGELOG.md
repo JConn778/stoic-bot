@@ -5,6 +5,19 @@ and is shown in the app itself — the web footer and `stoic corpus` — so "whi
 version am I running" has an answer that does not depend on which folder
 happens to be open.
 
+## [1.4.0] — 2026-09-10
+
+- **A password, for the first time this can be reached by more than one
+  person's own keyboard.** The app has never had any login: it assumed
+  exactly one trusted person, on one machine, reachable only by them. That
+  stopped being automatically true the moment `STOIC_HOST` is set to
+  something other than `127.0.0.1` - a phone on the same WiFi, or a host
+  this gets deployed to. `STOIC_PASSWORD`, unset by default, changes
+  nothing; set it and every request (the page, its static assets, the API)
+  is gated behind HTTP Basic auth - the browser's own credential prompt,
+  not a page built for this. Only the password is checked, never the
+  username.
+
 ## [1.3.1] — 2026-09-10
 
 - **Fixed: the avatar didn't fill its circle.** The photo cropped in 1.3.0

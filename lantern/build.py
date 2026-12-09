@@ -332,7 +332,7 @@ def render_example(ex: dict, verified: list[list[dict]]) -> tuple[str, int]:
   </div>
   <aside class="stamp">
     <p><strong>✓ {total} citation{'s' if total != 1 else ''} re-verified at build.</strong> Each numbered source was retrieved for this turn, and every quotation in quotation marks appears word for word in the passage it cites - checked by <code>stoic/citations.py</code> when this page was generated, not taken on trust.</p>
-    <p class="small">Generated {E(g['date'])} by stoic-bot v{E(g['app_version'])} on a {'local model' if g.get('backend') == 'local' else 'Claude model'}{f' ({E(model)})' if model else ''}. Tap a number to read the passage; highlighted words are the ones quoted.</p>
+    <p class="small">Generated {E(g['date'])} by stoic-bot v{E(g['app_version'])} on a {'local model' if g.get('backend') == 'local' else 'Claude model'}{f' ({E(model)})' if model else ''}. Tap a number to read the passage; highlighted words are the ones quoted. The check proves each source is genuine and each quotation exact - not that the reading of it is right. That part is yours to judge.</p>
   </aside>
   <p class="next"><a href="../run.html">Run it on your own situation →</a></p>
 </div>"""
@@ -348,7 +348,7 @@ def index_html(examples: list[dict], counts: dict[str, int]) -> str:
             f'<span class="mode-tag mode-{ex["mode"]}">{MODE_NAME[ex["mode"]]}</span>'
             f'<span class="card-title">{E(ex["title"])}</span>'
             f'<span class="card-q">“{E(first)}”</span>'
-            f'<span class="card-foot">{counts[ex["slug"]]} sources checked · {len(ex["turns"])} turn{"s" if len(ex["turns"]) != 1 else ""}</span>'
+            f'<span class="card-foot">{counts[ex["slug"]]} source{"s" if counts[ex["slug"]] != 1 else ""} checked · {len(ex["turns"])} turn{"s" if len(ex["turns"]) != 1 else ""}</span>'
             f"</a></li>"
         )
     total = sum(counts.values())
@@ -377,6 +377,7 @@ def index_html(examples: list[dict], counts: dict[str, int]) -> str:
       <li><strong>Repair or withhold.</strong> A failing answer gets one correction round naming each failure. If it still fails, you're told the texts don't support an answer.</li>
     </ol>
     <p>Because of that, a weak retrieval turns into "the texts I can check don't address this" - never into invention. And the guarantee doesn't depend on which model answers: a free model running on your own computer gets the same checks as Claude.</p>
+    <p><strong>What the checks don't prove.</strong> They prove the passage is real, was in front of the model, and says the quoted words. They can't prove the model read it well. A small model can cite a genuine line and draw the wrong lesson from it - which is why every number opens the passage itself, so you can judge the reading for yourself.</p>
     <p class="small">The examples here were run through that same verifier again when this site was built. If a future change to the app or its texts meant one of them no longer passed, the site would refuse to build rather than show it.</p>
   </section>
 </div>"""

@@ -69,3 +69,20 @@ jobs:
           assert "anthropic" not in sys.modules, "the free path must not import the vendor SDK"
           print("ok:", type(provider).__name__, "with no anthropic package installed")
           PY
+
+  lantern:
+    # The showcase must rebuild from its committed transcripts, re-verified by
+    # stoic/citations.py against a freshly built corpus, and the committed
+    # lantern/site/ must be exactly what that build produces.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Build the corpus (no model calls)
+        run: python -m stoic.ingest build
+      - name: Rebuild the showcase with the stock interpreter only
+        run: bash lantern/build.sh
+      - name: Committed site is up to date
+        run: git diff --exit-code -- lantern/site || (echo "::error::lantern/site is stale - run bash lantern/build.sh and commit"; exit 1)

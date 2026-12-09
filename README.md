@@ -445,8 +445,27 @@ stoic/
   engine.py       orchestration: retrieve → generate → verify → repair
   server.py       FastAPI: SSE chat endpoint + passage lookup
 web/              single-page UI, no build step
+lantern/          the public showcase: example transcripts → verified static site
 tests/            offline fixture corpus; no network or API key needed
 ```
+
+## The showcase (`lantern/`)
+
+A static page of example conversations, published on Lantern Bay. It is not a
+second implementation of the app - it never calls a model - but a rendering of
+real answers this engine gave:
+
+```bash
+python3 lantern/generate.py     # run lantern/scenarios.json through the engine (uses .env's model; journal forced off)
+bash lantern/build.sh           # re-verify every saved answer with stoic/citations.py, then write lantern/site/
+```
+
+`build.sh` uses only the standard library and this package, and refuses to
+build if any saved answer no longer passes the verifier - or, when a built
+corpus is present, if the text under any citation has changed. CI rebuilds the
+corpus and the site and fails if the committed `lantern/site/` is stale, so a
+change to the verifier or the texts that breaks an example shows up at once:
+regenerate that scenario and commit.
 
 ## Development
 

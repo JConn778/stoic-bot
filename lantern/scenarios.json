@@ -1,0 +1,55 @@
+{
+  "_about": "The invented situations the showcase asks the real engine about. Generic on purpose: nothing here is anyone's real life. `python3 lantern/generate.py` runs each through stoic-bot and writes lantern/examples/<slug>.json; `bash lantern/build.sh` turns those into lantern/site/.",
+  "scenarios": [
+    {
+      "slug": "credit-taken",
+      "title": "Someone took credit for my work",
+      "mode": "counsel",
+      "turns": [
+        "A colleague presented my analysis at the team meeting as if it were theirs. I'm furious, and I keep rehearsing what I'll say to them tomorrow.",
+        "But if I say nothing, won't they just keep doing it?"
+      ]
+    },
+    {
+      "slug": "waiting-for-results",
+      "title": "Waiting on news I can't change",
+      "mode": "counsel",
+      "turns": [
+        "I'm waiting on medical test results and I can't stop checking my phone. Nothing I do will change what they say.",
+        "Telling myself it isn't up to me doesn't make the dread go away."
+      ]
+    },
+    {
+      "slug": "someday",
+      "title": "I keep putting off the thing I care about",
+      "mode": "counsel",
+      "turns": [
+        "I keep saying I'll start the project I actually care about once work calms down. It's been three years."
+      ]
+    },
+    {
+      "slug": "isnt-this-just-putting-up-with-it",
+      "title": "Isn't this just telling people to put up with it?",
+      "mode": "counsel",
+      "turns": [
+        "Honestly, isn't all this 'focus on what's up to you' stuff just a way of telling people to put up with being treated badly?"
+      ]
+    },
+    {
+      "slug": "hard-to-be-around",
+      "title": "A friend said I'm hard to be around",
+      "mode": "room",
+      "turns": [
+        "A friend told me bluntly that I've been hard to be around lately. Part of me thinks they're right, and part of me is just hurt."
+      ]
+    },
+    {
+      "slug": "laid-off",
+      "title": "Laid off after eight years",
+      "mode": "room",
+      "turns": [
+        "I was laid off after eight years at the same company. I'm not broke, but I don't know who I am without the job."
+      ]
+    }
+  ]
+}

@@ -1,0 +1,43 @@
+name: Lantern Bay
+
+# Tells Lantern Bay to rebuild its copy of the showcase whenever something it
+# is built from changes on main: the showcase itself, the engine and verifier
+# (stoic/ - which also holds the corpus catalogue and ingest), or the build
+# config. Lantern Bay then runs `bash lantern/build.sh` against this repo.
+on:
+  push:
+    branches: [main]
+    paths:
+      - "lantern/**"
+      - "stoic/**"
+      - "pyproject.toml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  notify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Send source-updated to JConn778/Lantern-Bay
+        env:
+          TOKEN: ${{ secrets.LANTERN_DISPATCH_TOKEN }}
+        run: |
+          if [ -z "$TOKEN" ]; then
+            echo "::notice::LANTERN_DISPATCH_TOKEN is not set; skipping the Lantern Bay rebuild notice."
+            exit 0
+          fi
+          status=$(curl -sS -o response.txt -w '%{http_code}' -X POST \
+            -H "Accept: application/vnd.github+json" \
+            -H "Authorization: Bearer $TOKEN" \
+            -H "X-GitHub-Api-Version: 2022-11-28" \
+            https://api.github.com/repos/JConn778/Lantern-Bay/dispatches \
+            -d "{\"event_type\":\"source-updated\",\"client_payload\":{\"slug\":\"stoic-bot\",\"sha\":\"$GITHUB_SHA\"}}") || status=000
+          if [ "$status" = "204" ]; then
+            echo "Lantern Bay notified."
+          else
+            echo "::notice::Lantern Bay dispatch returned HTTP $status; not failing the build."
+            cat response.txt 2>/dev/null || true
+          fi
+          exit 0

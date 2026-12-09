@@ -121,10 +121,11 @@ body {
   border-bottom: 1px solid var(--rule);
 }
 
-/* New chat, wordmark, avatar - a fixed three-up row so the wordmark stays
-   centered regardless of how wide the button or the photo end up being,
-   rather than pinned to one edge. */
+/* New chat, wordmark, and an empty third column - a fixed three-up row so
+   the wordmark stays centered regardless of how wide the button is, rather
+   than pinned to one edge. */
 .masthead-top {
+  align-self: stretch;   /* full width even where .masthead aligns to the start */
   display: grid;
   grid-template-columns: 1fr auto 1fr;
   align-items: center;
@@ -152,18 +153,6 @@ body {
 
 @media (prefers-color-scheme: dark) {
   .wordmark img { filter: invert(1); }
-}
-
-/* Decorative only - see openAbout() in app.js for the one place account-like
-   information (what this is answering with) actually lives. There is no
-   account behind this photo; it is a personal touch, not a control. */
-.avatar {
-  justify-self: end;
-  width: 34px;
-  height: 34px;
-  border-radius: 50%;
-  object-fit: cover;
-  display: block;
 }
 
 .modes {

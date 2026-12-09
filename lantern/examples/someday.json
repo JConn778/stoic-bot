@@ -1,0 +1,36 @@
+{
+  "slug": "someday",
+  "title": "I keep putting off the thing I care about",
+  "mode": "counsel",
+  "generated": {
+    "date": "2026-12-09",
+    "app_version": "1.4.0",
+    "backend": "local",
+    "model": "llama3.1:8b"
+  },
+  "turns": [
+    {
+      "user": "I keep saying I'll start the project I actually care about once work calms down. It's been three years.",
+      "replies": [
+        {
+          "speaker": "Stoic counsel",
+          "speaker_id": "counsel",
+          "text": "You're stuck in a cycle of putting off what truly matters to you, waiting for the perfect moment that never arrives. You've been saying this for three years now - that once work calms down, you'll start your project.\n\nLet's take a look at how Seneca puts it: When you see how much time has been spent on things like creditors, mistresses, and clients, you will see that you have not lived as many years as you count. [1]\n\nYou're wasting time, letting opportunities slip away. It's time to reevaluate what's truly important to you and take action towards making it a reality.\n\nWhat is your project, and what's holding you back from starting it now?",
+          "grounded": true,
+          "closed": false,
+          "citations": [
+            {
+              "n": 1,
+              "id": "seneca_shortness_of_life:3/2",
+              "work_id": "seneca_shortness_of_life",
+              "author_id": "seneca",
+              "locus": "3",
+              "text": "Come now, reckon up your whole life in black and white: tell us how much of your time has been spent upon your creditors, how much on your mistress, how much on your king, how much on your clients, how much in quarrelling with your wife, how much in keeping your slaves in order, how much in running up and down the city on business. Add to this the diseases which we bring upon us with our own hands, and the time which has laid idle without any use having been made of it; you will see that you have not lived as many years as you count. Look back in your memory and see how often you have been consistent in your projects, how many days passed as you intended them to do when you were at your own disposal, how often you did not change colour and your spirit did not quail, how much work you have done in so long a time, how many people have without your knowledge stolen parts of your life from you, how much you have lost, how large a part has been taken up by useless grief, foolish gladness, greedy desire, or polite conversation;",
+              "source_url": "https://standardebooks.org/ebooks/seneca/dialogues/aubrey-stewart"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

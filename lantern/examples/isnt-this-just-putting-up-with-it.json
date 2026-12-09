@@ -1,0 +1,45 @@
+{
+  "slug": "isnt-this-just-putting-up-with-it",
+  "title": "Isn't this just telling people to put up with it?",
+  "mode": "counsel",
+  "generated": {
+    "date": "2026-12-09",
+    "app_version": "1.4.0",
+    "backend": "local",
+    "model": "llama3.1:8b"
+  },
+  "turns": [
+    {
+      "user": "Honestly, isn't all this 'focus on what's up to you' stuff just a way of telling people to put up with being treated badly?",
+      "replies": [
+        {
+          "speaker": "Stoic counsel",
+          "speaker_id": "counsel",
+          "text": "You're right to question that. The idea is not to tell people to put up with being treated badly, but rather to focus on what they can control and let go of their judgments about things outside of their power.\n\nEpictetus says in Discourses 3.17 [1] that when we're vexed by someone else's fortune or misfortune, we should remember that the superior has an advantage over the inferior only in what they are superior at. If you possess something better than another person, like modesty, then why be vexed? This is about recognizing that our own value and worth come from within.\n\nSeneca also says in On Anger 3.10 [2] that it's essential to understand what specifically irritates us and take care of those weak points.",
+          "grounded": true,
+          "closed": false,
+          "citations": [
+            {
+              "n": 1,
+              "id": "discourses:3.17",
+              "work_id": "discourses",
+              "author_id": "epictetus",
+              "locus": "3.17",
+              "text": "On Providence When you make any charge against Providence, consider, and you will learn that the thing has happened according to reason. “Yes, but the unjust man has the advantage.” In what? “In money.” Yes, for he is superior to you in this: that he flatters, is free from shame, and is watchful. What is the wonder? But see if he has the advantage over you in being faithful, in being modest: for you will not find it to be so; but wherein you are superior, there you will find that you have the advantage. And I once said to a man who was vexed because Philostorgus was fortunate: Would you choose to lie with Sura?⁠—“May it never happen,” he replied, “that this day should come?” Why then are you vexed, if he receives something in return for that which he sells; or how can you consider him happy who acquires those things by such means as you abominate; or what wrong does Providence, if he gives the better things to the better men? Is it not better to be modest than to be rich?⁠—He admitted this⁠—Why are you vexed then, man, when you possess the better thing? Remember then always and have in readiness the truth, that this is a law of nature⁠—that the superior has an advantage over the inferior in that in which he is superior⁠—and you will never be vexed. “But my wife treats me badly.” Well, if any man asks you what this is, say, “my wife treats me badly.” Is there then nothing more? Nothing.⁠—“My father gives me nothing.”⁠—[What is this? my father gives me nothing⁠—Is there nothing else then?⁠—Nothing]: but to say that this is an evil is something which must be added to it externally, and falsely added. For this reason we must not get rid of poverty, but of the opinion about poverty, and then we shall be happy.",
+              "source_url": "https://standardebooks.org/ebooks/epictetus/discourses/george-long"
+            },
+            {
+              "n": 2,
+              "id": "seneca_anger:3.10/2",
+              "work_id": "seneca_anger",
+              "author_id": "seneca",
+              "locus": "3.10",
+              "text": "It is useful for a man to understand his disease, and to break its strength before it becomes developed. Let us see what it is that especially irritates us. Some men take offence at insulting words, others at deeds: one wishes his pedigree, another his person, to be treated with respect. This man wishes to be considered especially fashionable, that man to be thought especially learned: one cannot bear pride, another cannot bear obstinacy. One thinks it beneath him to be angry with his slaves, another is cruel at home, but gentle abroad. One imagines that he is proposed for office because he is unpopular, another thinks himself insulted because he is not proposed. People do not all take offence in the same way; you ought then to know what your own weak point is, that you may guard it with especial care.",
+              "source_url": "https://standardebooks.org/ebooks/seneca/dialogues/aubrey-stewart"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

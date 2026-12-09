@@ -1,0 +1,107 @@
+{
+  "slug": "hard-to-be-around",
+  "title": "A friend said I'm hard to be around",
+  "mode": "room",
+  "generated": {
+    "date": "2026-12-09",
+    "app_version": "1.4.0",
+    "backend": "local",
+    "model": "llama3.1:8b"
+  },
+  "turns": [
+    {
+      "user": "A friend told me bluntly that I've been hard to be around lately. Part of me thinks they're right, and part of me is just hurt.",
+      "replies": [
+        {
+          "speaker": "Epictetus",
+          "speaker_id": "epictetus",
+          "text": "You're torn between acknowledging your own behavior and being hurt by their words. That's a natural reaction, but let me ask you this: what is it about their words that hurts you? Is it the fact that they're pointing out aspects of yourself that you don't like to see? [1] says that we all have preconceptions about what's good and bad, and when we act in ways that contradict those preconceptions, we suffer. Are you suffering because your friend is showing you a part of yourself that you'd rather not face?\n\nYou know, it's interesting that you mention being hard to be around lately. What does that even mean? Is it that you're irritable, or distant, or something else entirely? Let's get specific about what you're experiencing, because until we do, we can't really start to figure out how to change it. And change is what you want, isn't it? You don't want to be hard to be around anymore.\n\nNow, I'm not saying that your friend's words are the only thing that's causing this behavior of yours. But they're certainly a catalyst for looking at yourself more closely. So let's do just that: let's look at yourself. What is it about being hard to be around lately that you don't like? Is it because you feel like you're losing relationships, or because you're worried about what others think of you? Let's get clear on what's driving this behavior, and then we can start talking about how to change it.",
+          "grounded": true,
+          "closed": false,
+          "citations": [
+            {
+              "n": 1,
+              "id": "discourses:4.1/9",
+              "work_id": "discourses",
+              "author_id": "epictetus",
+              "locus": "4.1",
+              "text": "One man thinks that he is sick: not so however, but the fact is that he does not adapt his preconceptions right. Another thinks that he is poor; another that he has a severe father or mother; and another again that Caesar is not favorable to him. But all this is one and only one thing, the not knowing how to adapt the preconceptions. For who has not a preconception of that which is bad: that it is hurtful, that it ought to be avoided, that it ought in every way to be guarded against? One preconception is not repugnant to another, only where it comes to the matter of adaptation. What then is this evil, which is both hurtful, and a thing to be avoided? He answers, “not to be Caesar’s friend.”⁠—He is gone far from the mark, he has missed the adaptation, he is embarrassed, he seeks the things which are not at all pertinent to the matter; for when he has succeeded in being Caesar’s friend, nevertheless he has failed in finding what he sought. For what is that which every man seeks? To live secure, to be happy, to do everything as he wishes, not to be hindered, nor compelled.",
+              "source_url": "https://standardebooks.org/ebooks/epictetus/discourses/george-long"
+            }
+          ]
+        },
+        {
+          "speaker": "Seneca",
+          "speaker_id": "seneca",
+          "text": "You've been feeling a bit like you're at sea, aren't you? The storms that have always been circling around you have finally caught up with you. It's not surprising, really - we often don't think about the dangers until it's too late to prepare for them.\n\nI want to ask: what do you think your friend means by saying you've been hard to be around lately? Is there something specific that's changed in your behavior or interactions with others?",
+          "grounded": true,
+          "closed": false,
+          "citations": []
+        },
+        {
+          "speaker": "Marcus Aurelius",
+          "speaker_id": "marcus",
+          "text": "You're struggling with what to make of their words, and it's natural that you'd feel a mix of emotions. It's not uncommon for people to be hurt when they receive criticism, especially from someone close to us.\n\nAs I see it, your friend is pointing out a pattern in how you've been interacting with them, and perhaps others as well. They're not necessarily attacking you personally, but rather encouraging you to reflect on your behavior and consider making adjustments.\n\nIt's worth remembering that our relationships with others are like branches growing together - we're connected, but also separate individuals with our own thoughts and feelings [1]. When someone criticizes us, it can be painful, but it's also an opportunity for growth and self-improvement.\n\nRather than getting caught up in defensiveness or hurt, try to approach this situation with a sense of curiosity and openness. Ask yourself what you might have done differently, and how you can work on being more considerate and compassionate towards others [2].",
+          "grounded": true,
+          "closed": false,
+          "citations": [
+            {
+              "n": 1,
+              "id": "meditations:11.8",
+              "work_id": "meditations",
+              "author_id": "marcus_aurelius",
+              "locus": "11.8",
+              "text": "To grow together like fellow branches in matter of good correspondence and affection; but not in matter of opinions. They that shall oppose thee in thy right courses, as it is not in their power to divert thee from thy good action, so neither let it be to divert thee from thy good affection towards them. But be it thy care to keep thyself constant in both; both in a right judgment and action, and in true meekness towards them, that either shall do their endeavour to hinder thee, or at least will be displeased with thee for what thou hast done. For to fail in either (either in the one to give over for fear, or in the other to forsake thy natural affection towards him, who by nature is both thy friend and thy kinsman) is equally base, and much savouring of the disposition of a cowardly fugitive soldier.",
+              "source_url": "https://www.gutenberg.org/ebooks/2680"
+            },
+            {
+              "n": 2,
+              "id": "meditations:7.21",
+              "work_id": "meditations",
+              "author_id": "marcus_aurelius",
+              "locus": "7.21",
+              "text": "Wipe off all opinion stay the force and violence of unreasonable lusts and affections: circumscribe the present time examine whatsoever it be that is happened, either to thyself or to another: divide all present objects, either in that which is formal or material think of the last hour. That which thy neighbour hath committed, where the guilt of it lieth, there let it rest. Examine in order whatsoever is spoken. Let thy mind penetrate both into the effects, and into the causes. Rejoice thyself with true simplicity, and modesty; and that all middle things between virtue and vice are indifferent unto thee. Finally, love mankind; obey God.",
+              "source_url": "https://www.gutenberg.org/ebooks/2680"
+            }
+          ]
+        },
+        {
+          "speaker": "The room",
+          "speaker_id": "synthesis",
+          "text": "The Stoic philosophers in this room have offered different perspectives on your situation. Epictetus emphasized the importance of self-reflection and examining our own behavior when faced with criticism, noting that we all have preconceptions about what's good and bad, and when we act in ways that contradict those preconceptions, we suffer [1]. He encouraged you to look at yourself and identify what's driving your behavior.\n\nSeneca focused on the idea that change is often a response to external circumstances, suggesting that he himself has been surrounded by dangers and should not be surprised if they finally assail him [2].\n\nMarcus Aurelius took a slightly different approach, framing your relationship with your friend as a connection between two branches growing together. He encouraged you to view their criticism as an opportunity for growth and self-improvement, noting that \"a branch cut off from the continuity of that which was next unto it, must needs be cut off from the whole tree\" [3].",
+          "grounded": true,
+          "closed": false,
+          "citations": [
+            {
+              "n": 1,
+              "id": "discourses:4.1/9",
+              "work_id": "discourses",
+              "author_id": "epictetus",
+              "locus": "4.1",
+              "text": "One man thinks that he is sick: not so however, but the fact is that he does not adapt his preconceptions right. Another thinks that he is poor; another that he has a severe father or mother; and another again that Caesar is not favorable to him. But all this is one and only one thing, the not knowing how to adapt the preconceptions. For who has not a preconception of that which is bad: that it is hurtful, that it ought to be avoided, that it ought in every way to be guarded against? One preconception is not repugnant to another, only where it comes to the matter of adaptation. What then is this evil, which is both hurtful, and a thing to be avoided? He answers, “not to be Caesar’s friend.”⁠—He is gone far from the mark, he has missed the adaptation, he is embarrassed, he seeks the things which are not at all pertinent to the matter; for when he has succeeded in being Caesar’s friend, nevertheless he has failed in finding what he sought. For what is that which every man seeks? To live secure, to be happy, to do everything as he wishes, not to be hindered, nor compelled.",
+              "source_url": "https://standardebooks.org/ebooks/epictetus/discourses/george-long"
+            },
+            {
+              "n": 2,
+              "id": "seneca_peace_of_mind:11/5",
+              "work_id": "seneca_peace_of_mind",
+              "author_id": "seneca",
+              "locus": "11",
+              "text": "The dead have often been wailed for in my neighbourhood: the torch and taper have often been borne past my door before the bier of one who has died before his time: the crash of falling buildings has often resounded by my side: night has snatched away many of those with whom I have become intimate in the forum, the Senate-house, and in society, and has sundered the hands which were joined in friendship: ought I to be surprised if the dangers which have always been circling around me at last assail me? How large a part of mankind never think of storms when about to set sail? I shall never be ashamed to quote a good saying because it comes from a bad author.",
+              "source_url": "https://standardebooks.org/ebooks/seneca/dialogues/aubrey-stewart"
+            },
+            {
+              "n": 3,
+              "id": "meditations:11.7",
+              "work_id": "meditations",
+              "author_id": "marcus_aurelius",
+              "locus": "11.7",
+              "text": "A branch cut off from the continuity of that which was next unto it, must needs be cut off from the whole tree: so a man that is divided from another man, is divided from the whole society. A branch is cut off by another, but he that hates and is averse, cuts himself off from his neighbour, and knows not that at the same time he divides himself from the whole body, or corporation. But herein is the gift and mercy of God, the Author of this society, in that, once cut off we may grow together and become part of the whole again. But if this happen often the misery is that the further a man is run in this division, the harder he is to be reunited and restored again: and however the branch which, once cut of afterwards was graffed in, gardeners can tell you is not like that which sprouted together at first, and still continued in the unity of the body.",
+              "source_url": "https://www.gutenberg.org/ebooks/2680"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,8 @@
+{
+  "slug": "stoic-bot",
+  "title": "Stoic-bot",
+  "blurb": "Stoic counsel from Marcus Aurelius, Epictetus and Seneca in plain English, where every citation and quotation is mechanically checked against the source texts before you see it. Runs on your own computer with a free local model.",
+  "tags": ["philosophy", "ai", "python", "local-first", "citations"],
+  "date": "2026-12-09",
+  "cover": "cover.png"
+}

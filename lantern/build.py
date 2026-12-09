@@ -48,6 +48,7 @@ SCENARIOS = HERE / "scenarios.json"
 REPO_URL = "https://github.com/JConn778/stoic-bot"
 
 NUM_RE = re.compile(r"\[(\d+)\]")
+BULLET_RE = re.compile(r"^\s*(?:[-*•]|\d+[.)])\s+")
 
 
 class BuildError(Exception):
@@ -203,9 +204,9 @@ def prose_html(text: str, cite_href) -> str:
     blocks = []
     for para in re.split(r"\n\s*\n", text.strip()):
         lines = [ln for ln in para.splitlines() if ln.strip()]
-        if lines and all(re.match(r"\s*(?:[-*•]|\d+[.)])\s+", ln) for ln in lines):
+        if lines and all(BULLET_RE.match(ln) for ln in lines):
             items = "".join(
-                f"<li>{_inline(re.sub(r'^\s*(?:[-*•]|\d+[.)])\s+', '', ln), cite_href)}</li>"
+                f"<li>{_inline(BULLET_RE.sub('', ln), cite_href)}</li>"
                 for ln in lines
             )
             blocks.append(f"<ul>{items}</ul>")

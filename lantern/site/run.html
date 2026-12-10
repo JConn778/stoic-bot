@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Run it yourself · Stoic-bot</title>
+<meta name="description" content="Run stoic-bot on your own computer with a free local model.">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top">
+  <a class="brand" href="index.html"><img src="logo.png" alt="Stoic-bot" width="113" height="24"></a>
+  <nav aria-label="Site">
+    <a class="bay" href="../../">← Lantern Bay</a>
+    <a href="index.html#examples">Examples</a>
+    <a href="index.html#why">Why it checks</a>
+    <a href="run.html">Run it yourself</a>
+  </nav>
+</header>
+<main id="main">
+
+<div class="wrap narrow">
+  <h1>Run it yourself</h1>
+  <p class="lede">Stoic-bot runs on your own computer. It's free by default: a local model answers, nothing leaves your machine, and the citation checking is the same whichever model you use.</p>
+
+  <h2>What you need</h2>
+  <ul>
+    <li>Python 3.10 or newer, and git.</li>
+    <li>A model. The default is a free one running locally through <a href="https://ollama.com">Ollama</a> (about a 5 GB download for <code>llama3.1:8b</code>). Claude works too if you have an API key - optional, and paid.</li>
+  </ul>
+
+  <h2>Set it up</h2>
+<pre><code>git clone https://github.com/JConn778/stoic-bot.git
+cd stoic-bot
+make install                  # Python dependencies
+make setup                    # fetch the public-domain texts, build and verify the corpus
+bash scripts/use-ollama.sh    # point it at a local model (free, private)
+make serve                    # open http://127.0.0.1:8000</code></pre>
+  <p>Building the corpus downloads two public-domain editions from GitHub once and makes no calls to any model. After that it runs offline.</p>
+
+  <h2>Using Claude instead</h2>
+  <p>Copy <code>.env.example</code> to <code>.env</code>, set <code>STOIC_PROVIDER=anthropic</code> and add your API key. Answers tend to be sharper; the checking is identical.</p>
+
+  <h2>Check your model</h2>
+<pre><code>make check     # runs four real turns and counts how many pass verification</code></pre>
+  <p>Worth running whenever you change models. A small model that can't cite within the rules gets its answers withheld rather than shown - you'll see "the texts don't support an answer", never an invented quotation.</p>
+
+  <h2>What's in it</h2>
+  <ul>
+    <li><strong>Counsel</strong> - one voice working your situation through with you.</li>
+    <li><strong>The room</strong> - Marcus, Epictetus and Seneca answer separately from their own works, then a note on where they agree and differ.</li>
+    <li><strong>Today's challenge</strong> - one question drawn from a passage, if you have nothing to bring.</li>
+    <li>A local journal of your conversations, kept on your machine.</li>
+  </ul>
+  <p>Full details are in the <a href="https://github.com/JConn778/stoic-bot#readme">README</a>.</p>
+</div>
+</main>
+<footer class="foot">
+  <p><a href="../../">Back to Lantern Bay</a> · Built from <a href="https://github.com/JConn778/stoic-bot">the stoic-bot repository</a> (v1.4.0). Every example on this site was re-checked by the app's own citation verifier when the page was built.</p>
+</footer>
+<dialog id="passage" aria-labelledby="passage-ref">
+  <div class="dlg">
+    <div class="dlg-head">
+      <div><h2 id="passage-ref"></h2><p class="dlg-meta"></p></div>
+      <button type="button" class="dlg-close" aria-label="Close">×</button>
+    </div>
+    <div class="dlg-body"></div>
+    <p class="dlg-foot"></p>
+  </div>
+</dialog>
+<script src="site.js"></script>
+</body>
+</html>

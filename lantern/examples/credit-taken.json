@@ -1,0 +1,86 @@
+{
+  "slug": "credit-taken",
+  "title": "Someone took credit for my work",
+  "mode": "counsel",
+  "generated": {
+    "date": "2026-12-09",
+    "app_version": "1.4.0",
+    "backend": "local",
+    "model": "llama3.1:8b"
+  },
+  "turns": [
+    {
+      "user": "A colleague presented my analysis at the team meeting as if it were theirs. I'm furious, and I keep rehearsing what I'll say to them tomorrow.",
+      "replies": [
+        {
+          "speaker": "Stoic counsel",
+          "speaker_id": "counsel",
+          "text": "You're feeling furious about what happened, and you're rehearsing what you'll say to your colleague tomorrow. That rehearsal is likely driven by a desire for revenge or retribution.\n\nSeneca writes that \"anger spoils our science\" [1]. He also says that \"revenge is an admission that we have been hurt\" [2]. This suggests that seeking revenge can actually make us feel more vulnerable and exposed, rather than stronger.\n\nIt might be helpful to consider whether your desire for revenge is driven by a genuine need to address the situation, or if it's simply a way of feeding your anger. Seneca also notes that \"it is not honourable to requite injuries by injuries\" [3]. He suggests that instead of seeking revenge, we should try to rise above the situation and not let it affect us.\n\nWhat do you think would happen if you were to approach this situation with a different mindset - one that focuses on addressing the issue rather than seeking revenge?",
+          "grounded": true,
+          "closed": false,
+          "citations": [
+            {
+              "n": 1,
+              "id": "seneca_anger:2.14",
+              "work_id": "seneca_anger",
+              "author_id": "seneca",
+              "locus": "2.14",
+              "text": "Anger, then, must never become a habit with us, but we may sometimes affect to be angry when we wish to rouse up the dull minds of those whom we address, just as we rouse up horses who are slow at starting with goads and firebrands. We must sometimes apply fear to persons upon whom reason makes no impression: yet to be angry is of no more use than to grieve or to be afraid. “What? do not circumstances arise which provoke us to anger?” Yes: but at those times above all others we ought to choke down our wrath. Nor is it difficult to conquer our spirit, seeing that athletes, who devote their whole attention to the basest parts of themselves, nevertheless are able to endure blows and pain, in order to exhaust the strength of the striker, and do not strike when anger bids them, but when opportunity invites them. It is said that Pyrrhus, the most celebrated trainer for gymnastic contests, used habitually to impress upon his pupils not to lose their tempers: for anger spoils their science, and thinks only how it can hurt: so that often reason counsels patience while anger counsels revenge, and we, who might have survived our first misfortunes, are exposed to worse ones. Some have been driven into exile by their impatience of a single contemptuous word, have been plunged into the deepest miseries because they would not endure the most trifling wrong in silence, and have brought upon themselves the yoke of slavery because they were too proud to give up the least part of their entire liberty.",
+              "source_url": "https://standardebooks.org/ebooks/seneca/dialogues/aubrey-stewart"
+            },
+            {
+              "n": 2,
+              "id": "seneca_anger:3.5/4",
+              "work_id": "seneca_anger",
+              "author_id": "seneca",
+              "locus": "3.5",
+              "text": "As weapons rebound from a hard surface, and solid substances hurt those who strike them, so also no insult can make a really great mind sensible of its presence, being weaker than that against which it is aimed. How far more glorious is it to throw back all wrongs and insults from oneself, like one wearing armour of proof against all weapons, for revenge is an admission that we have been hurt. That cannot be a great mind which is disturbed by injury. He who has hurt you must be either stronger or weaker than yourself. If he be weaker, spare him: if he be stronger, spare yourself.",
+              "source_url": "https://standardebooks.org/ebooks/seneca/dialogues/aubrey-stewart"
+            },
+            {
+              "n": 3,
+              "id": "seneca_anger:2.32",
+              "work_id": "seneca_anger",
+              "author_id": "seneca",
+              "locus": "2.32",
+              "text": "“But anger possesses a certain pleasure of its own, and it is sweet to pay back the pain you have suffered.” Not at all; it is not honourable to requite injuries by injuries, in the same way as it is to repay benefits by benefits. In the latter case it is a shame to be conquered; in the former it is a shame to conquer. Revenge and retaliation are words which men use and even think to be righteous, yet they do not greatly differ from wrongdoing, except in the order in which they are done: he who renders pain for pain has more excuse for his sin; that is all. Someone who did not know Marcus Cato struck him in the public bath in his ignorance, for who would knowingly have done him an injury? Afterwards when he was apologizing, Cato replied, “I do not remember being struck.” He thought it better to ignore the insult than to revenge it. You ask, “Did no harm befall that man for his insolence?” No, but rather much good; he made the acquaintance of Cato. It is the part of a great mind to despise wrongs done to it; the most contemptuous form of revenge is not to deem one’s adversary worth taking vengeance upon. Many have taken small injuries much more seriously to heart than they need, by revenging them: that man is great and noble who like a large wild animal hears unmoved the tiny curs that bark at him.",
+              "source_url": "https://standardebooks.org/ebooks/seneca/dialogues/aubrey-stewart"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "user": "But if I say nothing, won't they just keep doing it?",
+      "replies": [
+        {
+          "speaker": "Stoic counsel",
+          "speaker_id": "counsel",
+          "text": "You're worried that if you don't speak up, your colleague will continue to take credit for your work. But let's consider what Epictetus says about the importance of focusing on our own actions and desires [1]. He writes that \"if you desire anything which is your own, and one of the things which cannot be hindered, how will he hinder you?\" This suggests that if you're truly concerned with what's yours, you shouldn't be swayed by external factors.\n\nIt might also be helpful to consider whether speaking up would actually achieve what you want. Epictetus notes that \"if reading does not secure for you a happy and tranquil life, what is the use of it?\" [2]. This implies that if your goal is to maintain a tranquil life, you should focus on what truly contributes to that goal.\n\nWhat do you think would happen if, instead of focusing on what your colleague did wrong, you were to focus on what you can control - namely, how you respond to the situation?",
+          "grounded": true,
+          "closed": false,
+          "citations": [
+            {
+              "n": 1,
+              "id": "discourses:4.1/18",
+              "work_id": "discourses",
+              "author_id": "epictetus",
+              "locus": "4.1",
+              "text": "but where there is need of body and its cooperation, you have heard long ago that nothing is your own.⁠—“Granted this also.”⁠—And who can compel you to desire what you do not wish?⁠—“No man.”⁠—And to propose or intend, or in short to make use of the appearances which present themselves, can any man compel you?⁠—“He cannot do this: but he will hinder me when I desire from obtaining what I desire.”⁠—If you desire anything which is your own, and one of the things which cannot be hindered, how will he hinder you?⁠—“He cannot in any way.”⁠—Who then tells you that he who desires the things that belong to another is free from hindrance? “Must I then not desire health?” By no means, nor anything else that belongs to another: for what is not in your power to acquire or to keep when you please, this belongs to another. Keep then far from it not only your hands, but more than that, even your desires. If you do not, you have surrendered yourself as a slave;",
+              "source_url": "https://standardebooks.org/ebooks/epictetus/discourses/george-long"
+            },
+            {
+              "n": 2,
+              "id": "discourses:4.4/2",
+              "work_id": "discourses",
+              "author_id": "epictetus",
+              "locus": "4.4",
+              "text": "But if reading does not secure for you a happy and tranquil life, what is the use of it? “But it does secure this,” the man replies, “and for this reason I am vexed that I am deprived of it.”⁠—And what is this tranquil and happy life, which any man can impede, I do not say Caesar or Caesar’s friend, but a crow, a piper, a fever, and thirty thousand other things? But a tranquil and happy life contains nothing so sure as continuity and freedom from obstacle. Now I am called to do something: I will go then with the purpose of observing the measures (rules) which I must keep, of acting with modesty, steadiness, without desire and aversion to things external; and then that I may attend to men, what they say, how they are moved; and this not with any bad disposition, or that I may have something to blame or to ridicule; but I turn to myself, and ask if I also commit the same faults. How then shall I cease to commit them? Formerly I also acted wrong, but now I do not: thanks to God.",
+              "source_url": "https://standardebooks.org/ebooks/epictetus/discourses/george-long"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,77 @@
+{
+  "slug": "waiting-for-results",
+  "title": "Waiting on news I can't change",
+  "mode": "counsel",
+  "generated": {
+    "date": "2026-12-09",
+    "app_version": "1.4.0",
+    "backend": "local",
+    "model": "llama3.1:8b"
+  },
+  "turns": [
+    {
+      "user": "I'm waiting on medical test results and I can't stop checking my phone. Nothing I do will change what they say.",
+      "replies": [
+        {
+          "speaker": "Stoic counsel",
+          "speaker_id": "counsel",
+          "text": "You're checking your phone constantly, which might be a way of trying to exert some control over the situation. However, this action is not actually changing the outcome of the test results. It's like trying to untie knots you've tied yourself [1]. You're getting caught up in the appearance of being busy, but it's not leading you anywhere.\n\nConsider what Seneca says about directing our actions based on appearances of truth rather than absolute knowledge [2]. He advises us to proceed with reason, not waiting for absolute certainty. In your case, you know what you need to do - take care of yourself and prepare for whatever the test results may bring.\n\nWhat do you think would happen if you stopped checking your phone and focused on taking care of yourself?",
+          "grounded": true,
+          "closed": false,
+          "citations": [
+            {
+              "n": 1,
+              "id": "seneca_benefits:5.12/1",
+              "work_id": "seneca_benefits",
+              "author_id": "seneca",
+              "locus": "5.12",
+              "text": "Now I seem to you not to have made good what I said at the beginning of this book. You say that I am far from doing what is worth anyone’s while; nay, that in real fact I have thrown away all my trouble. Wait, and soon you will be able to say this more truly, for I shall lead you into covert lurking-places, from which when you have escaped, you will have gained nothing except that you will have freed yourself from difficulties with which you need never have hampered yourself. What is the use of laboriously untying knots which you yourself have tied, in order that you might untie them? Yet, just as some knots are tied in fun and for amusement, so that a tyro may find difficulty in untying them, which knots he who tied them can loose without any trouble, because he knows the joinings and the difficulties of them, and these nevertheless afford us some pleasure, because they test the sharpness of our wits, and engross our attention;",
+              "source_url": "https://standardebooks.org/ebooks/seneca/dialogues/aubrey-stewart"
+            },
+            {
+              "n": 2,
+              "id": "seneca_benefits:4.33",
+              "work_id": "seneca_benefits",
+              "author_id": "seneca",
+              "locus": "4.33",
+              "text": "“What,” argues he, “if you do not know whether your man be ungrateful or grateful⁠—will you wait until you know, or will you not lose the opportunity of bestowing a benefit? To wait is a long business⁠—for, as Plato says, it is hard to form an opinion about the human mind⁠—not to wait, is rash.” To this objector we shall answer, that we never should wait for absolute knowledge of the whole case, since the discovery of truth is an arduous task, but should proceed in the direction in which truth appeared to direct us. All our actions proceed in this direction: it is thus that we sow seed, that we sail upon the sea, that we serve in the army, marry, and bring up children. The result of all these actions is uncertain, so we take that course from which we believe that good results may be hoped for. Who can guarantee a harvest to the sower, a harbour to the sailor, victory to the soldier, a modest wife to the husband, dutiful children to the father? We proceed in the way in which reason, not absolute truth, directs us. Wait, do nothing that will not turn out well, form no opinion until you have searched but the truth, and your life will pass in absolute inaction. Since it is only the appearance of truth, not truth itself, which leads me hither or thither, I shall confer benefits upon the man who apparently will be grateful.",
+              "source_url": "https://standardebooks.org/ebooks/seneca/dialogues/aubrey-stewart"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "user": "Telling myself it isn't up to me doesn't make the dread go away.",
+      "replies": [
+        {
+          "speaker": "Stoic counsel",
+          "speaker_id": "counsel",
+          "text": "You're saying that telling yourself it isn't up to you doesn't make the dread go away. That's a common experience, but Epictetus suggests that we need to look at what we're actually anxious about. He says, \"What does this man want? If he did not want something which is not in his power, how could he be anxious?\" [1]. In your case, it seems like you're worried about the test results, but that's something outside of your control.\n\nConsider what Seneca says about people who are anxious about things they can't change. He describes them as \"tormented with vague passions\" and notes that their lives are often filled with fear and dread [2]. It sounds like you might be in a similar situation, where your anxiety is driven by things outside of your control.\n\nEpictetus also talks about the importance of focusing on what we can control. He says, \"Bring any single person who knows nothing of music, and the musician does not care for him.\" [1]. In other words, if you're focused on something that's outside of your power to change, it's natural to feel anxious or uncertain.\n\nSo, I'd like to ask: what would happen if you shifted your focus away from the test results and towards things that are within your control? What actions can you take today to prepare for whatever the outcome may be?",
+          "grounded": true,
+          "closed": false,
+          "citations": [
+            {
+              "n": 1,
+              "id": "discourses:2.13/1",
+              "work_id": "discourses",
+              "author_id": "epictetus",
+              "locus": "2.13",
+              "text": "On Anxiety (Solicitude) When I see a man anxious, I say: What does this man want? If he did not want something which is not in his power, how could he be anxious? For this reason a lute player when he is singing by himself has no anxiety, but when he enters the theatre, he is anxious even if he has a good voice and plays well on the lute; for he not only wishes to sing well, but also to obtain applause: but this is not in his power. Accordingly, where he has skill, there he has confidence. Bring any single person who knows nothing of music, and the musician does not care for him. But in the matter where a man knows nothing and has not been practiced, there he is anxious. What matter is this? He knows not what a crowd is or what the praise of a crowd is. However he has learned to strike the lowest chord and the highest; but what the praise of the many is, and what power it has in life he neither knows nor has he thought about it. Hence he must of necessity tremble and grow pale.",
+              "source_url": "https://standardebooks.org/ebooks/epictetus/discourses/george-long"
+            },
+            {
+              "n": 2,
+              "id": "seneca_shortness_of_life:16/1",
+              "work_id": "seneca_shortness_of_life",
+              "author_id": "seneca",
+              "locus": "16",
+              "text": "Those men lead the shortest and unhappiest lives who forget the past, neglect the present, and dread the future: when they reach the end of it the poor wretches learn too late that they were busied all the while that they were doing nothing. You need not think, because sometimes they call for death, that their lives are long: their folly torments them with vague passions which lead them into the very things of which they are afraid: they often, therefore, wish for death because they live in fear. Neither is it, as you might think, a proof of the length of their lives that they often find the days long, that they often complain how slowly the hours pass until the appointed time arrives for dinner: for whenever they are left without their usual business, they fret helplessly in their idleness, and know not how to arrange or to spin it out. They betake themselves, therefore, to some business, and all the intervening time is irksome to them;",
+              "source_url": "https://standardebooks.org/ebooks/seneca/dialogues/aubrey-stewart"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

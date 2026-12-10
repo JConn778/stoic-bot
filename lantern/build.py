@@ -236,6 +236,7 @@ def page(title: str, body: str, *, depth: int = 0, description: str = "") -> str
 <header class="top">
   <a class="brand" href="{up}index.html"><img src="{up}logo.png" alt="Stoic-bot" width="113" height="24"></a>
   <nav aria-label="Site">
+    <a class="bay" href="{up}../../">← Lantern Bay</a>
     <a href="{up}index.html#examples">Examples</a>
     <a href="{up}index.html#why">Why it checks</a>
     <a href="{up}run.html">Run it yourself</a>
@@ -245,7 +246,7 @@ def page(title: str, body: str, *, depth: int = 0, description: str = "") -> str
 {body}
 </main>
 <footer class="foot">
-  <p>Built from <a href="{REPO_URL}">the stoic-bot repository</a> (v{E(__version__)}). Every example on this site was re-checked by the app's own citation verifier when the page was built.</p>
+  <p><a href="{up}../../">Back to Lantern Bay</a> · Built from <a href="{REPO_URL}">the stoic-bot repository</a> (v{E(__version__)}). Every example on this site was re-checked by the app's own citation verifier when the page was built.</p>
 </footer>
 <dialog id="passage" aria-labelledby="passage-ref">
   <div class="dlg">
